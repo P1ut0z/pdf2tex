@@ -1,0 +1,15 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local builds and conversion artifacts
+/build/
+/dist/
+/distribution/
+/output/
+/pdf2tex.spec
+*.exe
+*.pdf
+*-tex/
+.pdf2tex-*/

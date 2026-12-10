@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pdf2tex-layout"
+version = "0.1.3"
+description = "Convert digital and scanned PDFs to position-preserving XeLaTeX projects"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "pypdfium2>=5.10,<6",
+    "Pillow>=10,<14",
+    "numpy>=1.24,<3",
+    "rapidocr-onnxruntime==1.4.4",
+]
+
+[project.scripts]
+pdf2tex = "pdf2tex.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pdf2tex"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/README.md", "/pyproject.toml"]

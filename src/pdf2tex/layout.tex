@@ -1,0 +1,79 @@
+% !TeX root = main.tex
+% Compiled with XeLaTeX. Coordinates are PDF big points from the lower left.
+\usepackage{graphicx,xcolor,fontspec,xeCJK}
+\defaultfontfeatures{Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic}
+\setmainfont{texgyretermes}
+\setsansfont{texgyreheros}
+\setmonofont{texgyrecursor}
+\defaultfontfeatures{}
+\setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf,ItalicFont=FandolKai-Regular.otf]
+\setCJKsansfont{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]
+\setCJKmonofont{FandolFang-Regular.otf}
+\pagestyle{empty}
+\newif\ifFaithful
+\ifdefined\OriginalAppearance\Faithfultrue\fi
+\newif\ifRasterReference
+\newif\ifVectorArt
+\newif\ifActiveLine
+\newif\ifChangedPage
+\setlength{\unitlength}{1bp}
+\hoffset=-1in
+\voffset=-1in
+\makeatletter
+% id, x, y, width, height, paper, ink, auto-typeset, original text
+\newcommand\Record[9]{%
+  \expandafter\def\csname orig@#1\endcsname{#9}%
+  \expandafter\def\csname auto@#1\endcsname{#8}%
+  \expandafter\def\csname mask@#1\endcsname{%
+    \put(#2,#3){\kern-.22bp\raisebox{-.22bp}{\color[HTML]{#6}%
+      \rule{\dimexpr#4bp+.44bp\relax}{\dimexpr#5bp+.44bp\relax}}}}%
+  \expandafter\def\csname draw@#1\endcsname##1{%
+    \setbox\z@=\hbox{{\csname face@#1\endcsname\color[HTML]{#7}##1}}%
+    \ifcsname angle@#1\endcsname
+      \setbox\z@=\hbox{\rotatebox{\csname angle@#1\endcsname}{\box\z@}}%
+    \fi
+    \ifdim\wd\z@>0pt\relax
+      \ifdim\dimexpr\ht\z@+\dp\z@\relax>0pt\relax
+        \put(#2,#3){\resizebox{#4bp}{#5bp}{\raise\dp\z@\box\z@}}%
+      \fi
+    \fi}}
+\newcommand\SelectLine[2]{%
+  \def\CurrentText{#2}%
+  \ActiveLinetrue
+  \expandafter\ifx\csname orig@#1\endcsname\CurrentText
+    \ifFaithful\ActiveLinefalse\else
+      \ifnum\csname auto@#1\endcsname=0\relax\ActiveLinefalse\fi
+    \fi
+  \fi}
+\newcommand\PDFPage[5]{%
+  \begingroup
+  \endlinechar=-1
+  \input{layout/#4.tex}%
+  \ChangedPagefalse
+  \def\Line##1##2{\SelectLine{##1}{##2}\ifActiveLine\ChangedPagetrue\fi\ignorespaces}%
+  \ignorespaces#5%
+  \paperwidth=#2bp\relax\paperheight=#3bp\relax
+  \shipout\vbox{\offinterlineskip\hbox{%
+    \special{papersize=#2bp,#3bp}%
+    \begin{picture}(#2,#3)%
+    \ifChangedPage
+      \ifFaithful\VectorArtfalse\fi
+      \ifVectorArt
+        \put(0,0){\includegraphics[pagebox=cropbox,width=#2bp,height=#3bp]{assets/#4-art.pdf}}%
+      \else
+        \put(0,0){\includegraphics[width=#2bp,height=#3bp]{assets/#4.png}}%
+        \def\Line##1##2{\SelectLine{##1}{##2}\ifActiveLine\csname mask@##1\endcsname\fi\ignorespaces}%
+        \ignorespaces#5%
+      \fi
+      \def\Line##1##2{\SelectLine{##1}{##2}\ifActiveLine\csname draw@##1\endcsname{##2}\fi\ignorespaces}%
+      \ignorespaces#5%
+    \else
+      \ifRasterReference
+        \put(0,0){\includegraphics[width=#2bp,height=#3bp]{assets/#4.png}}%
+      \else
+        \put(0,0){\includegraphics[page=#1,pagebox=cropbox,width=#2bp,height=#3bp]{assets/source.pdf}}%
+      \fi
+    \fi
+    \end{picture}}}%
+  \endgroup}
+\makeatother
