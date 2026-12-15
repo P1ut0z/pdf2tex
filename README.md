@@ -54,6 +54,20 @@ PYTHON=python3.12 ./scripts/build_macos.sh
 
 脚本调用 PyInstaller 的 `--windowed` 生成 `dist/pdf2tex.app`，并做 ad-hoc 签名供本机使用。onnxruntime 没有 universal2 wheel，Apple Silicon 与 Intel 需各自在本机架构上打包。分发给其他 Mac 时需要 Developer ID 签名与公证；未公证的 `.app` 首次打开需右键「打开」，或执行 `xattr -dr com.apple.quarantine dist/pdf2tex.app`。
 
+### 云端构建与发布（GitHub Actions）
+
+仓库包含 `.github/workflows/build.yml`，在 GitHub 的 Actions 页面手动运行 `build` 工作流，即可在本次运行的 Artifacts 中下载两端产物（默认保留 90 天）。推送 `v*` 标签时会自动创建 GitHub Release 并附带：
+
+- `pdf2tex-windows-x64.exe`：Windows 单文件程序
+- `pdf2tex-macos-<架构>.dmg`：macOS 磁盘映像（架构由 `macos-latest` 运行器决定，当前为 arm64）
+
+~~~bash
+git tag v0.2.0
+git push origin v0.2.0
+~~~
+
+Windows 版未签名，首次运行会出现 SmartScreen 提示；macOS 版为 ad-hoc 签名，从网络下载后首次打开需右键「打开」，或执行 `xattr -dr com.apple.quarantine pdf2tex.app`。正式公开分发需配置代码签名证书和 Apple 公证。
+
 ## 安装与分发
 
 使用 Python 3.10–3.12，推荐 3.12。在仓库根目录运行 `python -m pip install .` 可直接安装。运行 `uv build --out-dir distribution` 可生成 wheel 和源码包。首次安装需要下载当前平台的 PDFium、OCR 模型和推理运行库。已安装 uv 的用户可在 wheel 所在目录运行以下命令。

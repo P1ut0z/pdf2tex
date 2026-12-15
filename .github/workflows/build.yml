@@ -1,0 +1,67 @@
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: pdf2tex-windows
+            path: dist/pdf2tex-windows-x64.exe
+          - os: macos-latest
+            artifact: pdf2tex-macos
+            path: dist/pdf2tex-macos-*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Build Windows executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/build_windows.ps1
+          Rename-Item -Path dist\pdf2tex.exe -NewName pdf2tex-windows-x64.exe
+
+      - name: Build macOS app and DMG
+        if: runner.os == 'macOS'
+        run: |
+          PYTHON=python ./scripts/build_macos.sh
+          ARCH="$(uname -m)"
+          hdiutil create -volname "pdf2tex" -srcfolder dist/pdf2tex.app -ov -format UDZO "dist/pdf2tex-macos-${ARCH}.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
