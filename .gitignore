@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.workbuddy-ai/
 
 # Local builds and conversion artifacts
 /build/

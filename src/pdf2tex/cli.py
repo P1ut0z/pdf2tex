@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 
+from .platforms import current_platform
 from .project import convert
 
 
@@ -30,9 +31,7 @@ def interactive(dpi, ocr):
             return 0
         if not entry:
             continue
-        if len(entry) >= 2 and entry[0] == entry[-1] and entry[0] in "\"'":
-            entry = entry[1:-1]
-        source = Path(entry)
+        source = current_platform().parse_path(entry)
         output = source.parent / (source.stem + "-tex")
         try:
             convert_one(source, output, dpi, ocr)

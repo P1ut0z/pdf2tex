@@ -16,6 +16,10 @@ import pypdfium2 as pdfium
 from .extract import Scanner, has_scan_region, native_lines, style_line
 
 
+class ConversionCancelled(Exception):
+    """Raised between pages when the caller cancels a conversion."""
+
+
 ESCAPE = dict(zip("#$%&_{}", (r"\#", r"\$", r"\%", r"\&", r"\_", r"\{", r"\}")))
 ESCAPE.update({"\\": r"\textbackslash{}", "^": r"\textasciicircum{}", "~": r"\textasciitilde{}"})
 MATH = {"θ": "theta", "α": "alpha", "β": "beta", "μ": "mu", "π": "pi", "ω": "omega",
@@ -114,7 +118,7 @@ def export_page(page, index, root, scanner, dpi, ocr):
     return "\n".join(source), info
 
 
-def convert(input_path: Path, output: Path, dpi: int, ocr: str, *, on_progress=None):
+def convert(input_path: Path, output: Path, dpi: int, ocr: str, *, on_progress=None, should_cancel=None):
     if not input_path.is_file():
         raise ValueError(f"找不到输入文件：{input_path}")
     if output.exists():
@@ -135,6 +139,8 @@ def convert(input_path: Path, output: Path, dpi: int, ocr: str, *, on_progress=N
             if on_progress is not None:
                 on_progress(0, pages)
             for i in range(pages):
+                if should_cancel is not None and should_cancel():
+                    raise ConversionCancelled()
                 with closing(document[i]) as page:
                     command, info = export_page(page, i + 1, root, scanner, dpi, ocr)
                 commands.append(command)
