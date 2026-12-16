@@ -22,7 +22,7 @@ function Resolve-Python {
         } catch {
         }
     }
-    throw "需要 Python 3.10-3.12。可用 -Python 指定解释器路径，例如 -Python C:\Python312\python.exe"
+    throw "Python 3.10-3.12 is required. Pass -Python <path> to choose an interpreter."
 }
 
 $resolved = Resolve-Python $Python
