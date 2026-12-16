@@ -233,18 +233,20 @@ class ConverterWindow:
 
         self.drop_zone = ctk.CTkFrame(self.select_frame, fg_color=COLORS["card"],
                                       border_width=1, border_color=COLORS["border"], corner_radius=12)
-        badge = ctk.CTkLabel(self.drop_zone, text="PDF", width=46, height=46, corner_radius=10,
+        drop_inner = ctk.CTkFrame(self.drop_zone, fg_color="transparent")
+        drop_inner.pack(expand=True)
+        badge = ctk.CTkLabel(drop_inner, text="PDF", width=46, height=46, corner_radius=10,
                              fg_color=COLORS["accent_soft"], text_color=COLORS["accent"],
                              font=self.font(12, bold=True))
         badge.pack(pady=(0, 10))
-        title = ctk.CTkLabel(self.drop_zone,
+        title = ctk.CTkLabel(drop_inner,
                              text="把 PDF 拖到这里，或点击选择" if self.dnd_available else "点击选择 PDF 文件",
                              font=self.font(14, bold=True), text_color=COLORS["text"])
         title.pack()
-        subtitle = ctk.CTkLabel(self.drop_zone, text="支持文字版、扫描版和混合 PDF", font=self.font(12),
+        subtitle = ctk.CTkLabel(drop_inner, text="支持文字版、扫描版和混合 PDF", font=self.font(12),
                                 text_color=COLORS["muted"])
         subtitle.pack(pady=(4, 0))
-        for widget in (self.drop_zone, badge, title, subtitle):
+        for widget in (self.drop_zone, drop_inner, badge, title, subtitle):
             widget.bind("<Button-1>", lambda _e: self.choose_pdf())
             widget.bind("<Enter>", self._drop_enter)
             widget.bind("<Leave>", self._drop_leave)
