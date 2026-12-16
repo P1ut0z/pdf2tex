@@ -92,6 +92,24 @@ class Platform:
         """Hook window-close requests, including platform-specific shortcuts."""
         root.protocol("WM_DELETE_WINDOW", callback)
 
+    def prepare_process(self) -> None:
+        """One-time process setup before the GUI creates its window."""
+
+    def set_window_icon(self, root, icon_dir: Path):
+        """Apply the bundled window icon; return a Tk image reference to keep alive."""
+        try:
+            import tkinter as tk
+
+            image = tk.PhotoImage(file=str(icon_dir / "icon.png"))
+            root.iconphoto(True, image)
+            return image
+        except Exception:
+            return None
+
+    def style_window(self, root, dark: bool) -> None:
+        """Adjust native window chrome to match the app appearance."""
+        return
+
 
 class WindowsPlatform(Platform):
     key = WINDOWS
@@ -121,6 +139,35 @@ class WindowsPlatform(Platform):
     def reveal_file(self, path: Path) -> None:
         self._require(path)
         subprocess.Popen(f'explorer /select,"{os.fspath(path)}"')
+
+    def prepare_process(self) -> None:
+        try:
+            import ctypes
+
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("org.pdf2tex.app")
+        except Exception:
+            pass
+
+    def set_window_icon(self, root, icon_dir: Path):
+        try:
+            root.iconbitmap(default=str(icon_dir / "icon.ico"))
+            return None
+        except Exception:
+            return super().set_window_icon(root, icon_dir)
+
+    def style_window(self, root, dark: bool) -> None:
+        try:
+            import ctypes
+
+            hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+            value = ctypes.c_int(1 if dark else 0)
+            # 20 is the documented attribute on Windows 10 2004+ and Windows 11; 19 covers older builds.
+            for attribute in (20, 19):
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value)
+                )
+        except Exception:
+            pass
 
 
 class MacOSPlatform(Platform):

@@ -68,7 +68,7 @@ python -m pip install .
 python -m pip install "pyinstaller>=6.10,<7"
 ~~~
 
-Windows（PowerShell）打包为单文件 exe：
+Windows（PowerShell）打包为单文件 exe；脚本会自动选用 `.venv`、`py -3.12` 或 `python` 中兼容的 3.10–3.12 解释器，也可用 `-Python` 指定：
 
 ~~~powershell
 powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1

@@ -9,7 +9,9 @@ PYTHON="${PYTHON:-python3.12}"
 "$PYTHON" -m pip install . "pyinstaller>=6.10,<7"
 "$PYTHON" -m PyInstaller --noconfirm --windowed --name pdf2tex \
     --osx-bundle-identifier org.pdf2tex.app --paths src \
+    --icon "src/pdf2tex/assets/icon.icns" \
     --add-data "src/pdf2tex/layout.tex:pdf2tex" \
+    --add-data "src/pdf2tex/assets:pdf2tex/assets" \
     --collect-data pypdfium2 --collect-all pypdfium2_raw \
     --collect-data rapidocr_onnxruntime \
     --collect-all customtkinter --collect-all tkinterdnd2 src/pdf2tex/gui.py

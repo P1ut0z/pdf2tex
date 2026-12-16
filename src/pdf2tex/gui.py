@@ -23,7 +23,9 @@ except Exception:  # Drag and drop is optional when tkdnd is unavailable.
     TkinterDnD = None
 
 WINDOW_WIDTH = 640
-WINDOW_HEIGHT = 500
+WINDOW_HEIGHT = 380
+STATE_HEIGHTS = {"idle": 380, "ready": 380, "ready_advanced": 448, "running": 330, "done": 360}
+ASSETS_DIR = Path(__file__).with_name("assets")
 
 COLORS = {
     "window": ("#F3F4F6", "#1C1C1E"),
@@ -58,6 +60,7 @@ else:
 
 def create_root():
     """Create the main window, with drag and drop when tkdnd can be loaded."""
+    current_platform().prepare_process()
     if _DnDWindow is not None:
         try:
             return _DnDWindow(), True
@@ -131,7 +134,9 @@ class ConverterWindow:
         root.title("PDF 转 TeX")
         root.configure(fg_color=COLORS["window"])
         root.resizable(False, False)
+        self._current_height = WINDOW_HEIGHT
         self._center()
+        self._icon_image = self.platform.set_window_icon(root, ASSETS_DIR)
         self.platform.bind_close(root, self.close)
         root.bind(f"<{self.platform.modifier}-o>", lambda _e: self.choose_pdf())
         root.bind("<Return>", self._on_return)
@@ -146,6 +151,7 @@ class ConverterWindow:
         self._build_body()
         self._layout_select()
         self._show_frame(self.select_frame)
+        self.root.after(60, self._apply_window_style)
 
     def _pick_font(self, candidates, fallback):
         families = set(tkfont.families(self.root))
@@ -161,11 +167,33 @@ class ConverterWindow:
         family = self.mono_family if mono else self.ui_family
         return ctk.CTkFont(family=family, size=size, weight="bold" if bold else "normal")
 
+    def _window_scaling(self) -> float:
+        try:
+            return float(self.root._get_window_scaling())
+        except Exception:
+            return 1.0
+
     def _center(self):
-        self.root.update_idletasks()
-        x = max(0, (self.root.winfo_screenwidth() - WINDOW_WIDTH) // 2)
-        y = max(0, (self.root.winfo_screenheight() - WINDOW_HEIGHT) // 2 - 30)
-        self.root.geometry(f"{WINDOW_WIDTH}x{WINDOW_HEIGHT}+{x}+{y}")
+        self.root.geometry(f"{WINDOW_WIDTH}x{WINDOW_HEIGHT}")
+        scale = self._window_scaling()
+        width = round(WINDOW_WIDTH * scale)
+        height = round(WINDOW_HEIGHT * scale)
+        x = max(0, (self.root.winfo_screenwidth() - width) // 2)
+        y = max(0, (self.root.winfo_screenheight() - height) // 2 - 30)
+        self.root.geometry(f"+{x}+{y}")
+
+    def _resize(self, height: int):
+        if self._current_height == height:
+            return
+        self._current_height = height
+        self.root.geometry(f"{WINDOW_WIDTH}x{height}")
+
+    def _apply_window_style(self):
+        try:
+            dark = ctk.get_appearance_mode().lower() == "dark"
+        except Exception:
+            dark = False
+        self.platform.style_window(self.root, dark)
 
     def _clickable(self, widget):
         try:
@@ -390,8 +418,10 @@ class ConverterWindow:
         if self.state == "idle":
             self.select_frame.grid_rowconfigure(0, weight=1)
             self.drop_zone.grid(row=0, column=0, sticky="nsew")
+            self._resize(STATE_HEIGHTS["idle"])
             return
         self.select_frame.grid_rowconfigure(0, weight=0)
+        self._resize(STATE_HEIGHTS["ready_advanced"] if self.advanced_open else STATE_HEIGHTS["ready"])
         self.file_card.grid(row=0, column=0, sticky="ew")
         self.path_row.grid(row=1, column=0, sticky="ew", pady=(12, 0))
         self.separator.grid(row=2, column=0, sticky="ew", pady=(14, 0))
@@ -558,6 +588,7 @@ class ConverterWindow:
         self.cancel_button.configure(text="取消", state="normal")
         self.elapsed_label.configure(text="已用时 00:00 · 正在准备")
         self._build_page_strip(self.page_count)
+        self._resize(STATE_HEIGHTS["running"])
         self._show_frame(self.progress_frame)
         Thread(target=self._convert_file, args=(self.source, self.output), daemon=True).start()
         self.root.after(100, self.poll)
@@ -694,6 +725,7 @@ class ConverterWindow:
             text = "工程已写入所选目录"
         self.done_summary.configure(text=text)
         self.done_path.configure(text=shorten(str(self.output)))
+        self._resize(STATE_HEIGHTS["done"])
         self._show_frame(self.done_frame)
 
     def open_main(self):
