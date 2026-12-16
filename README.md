@@ -6,6 +6,7 @@
 
 - 支持 Windows 10/11 x64 与 macOS（Apple Silicon）；macOS Intel 可源码运行，需在 x86_64 环境自行打包。
 - 每个 PDF 生成一个 XeLaTeX 工程：`main.tex` 用于选取、复制和修改正文；`faithful.tex` 优先保留原貌，适合只改少量文字。
+- 两种模式：默认保真复刻（按原页坐标叠字）；`--mode semantic` 为实验性语义重建，面向试卷/教培场景，先理解版面再生成结构化 LaTeX。
 - 转换需要 Python 3.10–3.12（推荐 3.12）；编译需要 XeLaTeX、xeCJK、fontspec、graphicx、xcolor、TeX Gyre 和 Fandol 字体，完整版 TeX Live 或 MacTeX 已包含。
 - 工程中的 `report.json` 记录每页尺寸、原生行数、OCR 行数和保留原图行数；`assets/source.pdf` 是原文件副本，分享前请确认有权分发其内容。
 
@@ -48,6 +49,25 @@ xelatex faithful.tex    # 保真入口
 | `--ocr always` | 忽略原文字层，整页重新识别 |
 | `--ocr never` | 只提取原生文字，纯图像页保留原貌 |
 | `--dpi 216` | OCR 与位图分辨率，范围 72–600 |
+| `--mode semantic` | 语义重建模式（实验性，面向试卷）；默认 `facsimile` 保真复刻 |
+
+### 语义重建（实验性，面向试卷）
+
+~~~bash
+pdf2tex --mode semantic "示例.pdf" -o "示例-语义"
+cd "示例-语义"
+xelatex semantic.tex
+~~~
+
+语义模式会先分析版面与试卷结构，再生成可编辑的语义化 LaTeX，输出目录包含：
+
+- `semantic.tex`：按标题、大题、注意事项、题干、选项等宏生成的正文，可直接改文字或宏参数。
+- `document.json`：结构化文档模型（页面、分栏、块类型、行坐标、置信度、样式）。
+- `quality.json`：编译结果与逐页校验指标（页数、SSIM、文本相似度）。
+- `preview/`：原始页、生成页与差异图，便于对照调参。
+- `semantic.pdf`：本机有 XeLaTeX 时的编译结果。
+
+当前阶段支持扫描/数字试卷的单栏与双栏阅读顺序、标题/大题/题干/选项分组，并在本地编译后与原始页面做视觉和文本比对（现有样例文本相似度约 0.96–0.98）。公式、图形和表格尚未语义化，仍以 OCR 文本或缺失形式出现；OCR 错字和版式差异会在 `semantic.tex` 行尾用 `low-confidence` 注释及 `quality.json` 标出。后续阶段会接入开源的版面、公式与表格识别模型，并对低置信区域做局部回退。
 
 ### 编辑与编译
 
