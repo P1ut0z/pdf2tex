@@ -30,7 +30,7 @@ $pythonExe = $resolved.Exe
 $pythonPrefix = $resolved.Prefix
 Write-Host "Using Python $($resolved.Version): $pythonExe"
 
-& $pythonExe @pythonPrefix -m pip install . "pyinstaller>=6.10,<7"
+& $pythonExe @pythonPrefix -m pip install -e . "pyinstaller>=6.10,<7"
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 
 & $pythonExe @pythonPrefix -m PyInstaller --noconfirm --onefile --windowed --name pdf2tex --paths src `

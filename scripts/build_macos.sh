@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PYTHON="${PYTHON:-python3.12}"
 
-"$PYTHON" -m pip install . "pyinstaller>=6.10,<7"
+"$PYTHON" -m pip install -e . "pyinstaller>=6.10,<7"
 "$PYTHON" -m PyInstaller --noconfirm --windowed --name pdf2tex \
     --osx-bundle-identifier org.pdf2tex.app --paths src \
     --icon "src/pdf2tex/assets/icon.icns" \

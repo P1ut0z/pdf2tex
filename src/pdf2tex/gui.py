@@ -706,6 +706,8 @@ class ConverterWindow:
             remaining = elapsed / self.completed * (self.total - self.completed)
             suffix = "即将完成" if remaining < 1 else f"预计剩余 {format_duration(remaining)}"
             self.elapsed_label.configure(text=f"已用时 {format_duration(elapsed)} · {suffix}")
+        elif self.total:
+            self.elapsed_label.configure(text=f"已用时 {format_duration(elapsed)} · 正在处理第 1 页")
         else:
             self.elapsed_label.configure(text=f"已用时 {format_duration(elapsed)} · 正在准备")
 
