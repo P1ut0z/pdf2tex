@@ -16,7 +16,17 @@ from .ir import Document
 
 
 def find_xelatex() -> str | None:
-    return shutil.which("xelatex")
+    exe = shutil.which("xelatex")
+    if exe:
+        return exe
+    for candidate in (
+        Path("/Library/TeX/texbin/xelatex"),
+        Path("/opt/homebrew/bin/xelatex"),
+        Path("/usr/local/bin/xelatex"),
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    return None
 
 
 def compile_latex(tex_path: Path, runs: int = 2, timeout: int = 180) -> dict:
@@ -48,6 +58,14 @@ def compile_latex(tex_path: Path, runs: int = 2, timeout: int = 180) -> dict:
             return result
     result["ok"] = result["returncode"] == 0
     return result
+
+
+def pdf_page_count(pdf_path: Path) -> int:
+    try:
+        with pdfium.PdfDocument(str(pdf_path)) as document:
+            return len(document)
+    except Exception:
+        return 0
 
 
 def render_pdf(pdf_path: Path, dpi: int = 96) -> list[Image.Image]:
@@ -90,9 +108,20 @@ def ssim(a: np.ndarray, b: np.ndarray, window: int = 11) -> float:
     return float(np.mean(numerator / denominator))
 
 
+LATEX_CMD_RE = re.compile(r"\\[a-zA-Z]+\*?")
+LATEX_TEXT_CMD_RE = re.compile(r"\\(?:text|mathrm|mathbf|mathit|operatorname|textrm)\{([^{}]*)\}")
+
+
+def _plain_text(text: str) -> str:
+    text = LATEX_TEXT_CMD_RE.sub(r"\1", text or "")
+    text = LATEX_CMD_RE.sub("", text)
+    text = text.replace("{", "").replace("}", "").replace("$", "").replace("\\", "")
+    return re.sub(r"\s+", "", text)
+
+
 def text_similarity(original: str, generated: str) -> float:
-    a = re.sub(r"\s+", "", original)
-    b = re.sub(r"\s+", "", generated)
+    a = _plain_text(original)
+    b = _plain_text(generated)
     if not a and not b:
         return 1.0
     if not a or not b:

@@ -7,6 +7,7 @@ import re
 import statistics
 import unicodedata
 from contextlib import closing
+from pathlib import Path
 
 import pypdfium2 as pdfium
 
@@ -416,9 +417,8 @@ def segment_column(lines: list[Line], page_number: int, width: float, height: fl
     return blocks
 
 
-def analyze_page(page, page_number: int, scanner: Scanner, dpi: int, ocr: str, state: dict) -> Page:
-    width, height = page.get_size()
-    lines = extract_lines(page, scanner, dpi, ocr)
+def analyze_lines(lines: list[Line], page_number: int, width: float, height: float,
+                  state: dict) -> Page:
     result = Page(page_number, width, height)
     if not lines:
         return result
@@ -467,10 +467,30 @@ def analyze_page(page, page_number: int, scanner: Scanner, dpi: int, ocr: str, s
     return result
 
 
-def build_document(input_path, dpi: int = 216, ocr: str = "auto", on_progress=None) -> Document:
+def analyze_page(page, page_number: int, scanner: Scanner, dpi: int, ocr: str, state: dict,
+                 lines: list[Line] | None = None) -> Page:
+    width, height = page.get_size()
+    if lines is None:
+        lines = extract_lines(page, scanner, dpi, ocr)
+    return analyze_lines(lines, page_number, width, height, state)
+
+
+def build_document(input_path, dpi: int = 216, ocr: str = "auto", on_progress=None,
+                   *, engine: str = "rules", llm_client=None, assets_dir=None,
+                   should_cancel=None) -> Document:
+    from ..project import ConversionCancelled
+
     scanner = Scanner()
     state = {"in_questions": False, "last_question": None}
     pages: list[Page] = []
+    warnings: list[str] = []
+    if engine == "llm":
+        from .llm_analyze import analyze_page_with_llm
+
+        if llm_client is None:
+            raise ValueError("LLM 引擎需要提供 llm_client")
+        if assets_dir is not None:
+            assets_dir = Path(assets_dir)
     with pdfium.PdfDocument(str(input_path)) as document:
         document.init_forms()
         total = len(document)
@@ -479,8 +499,23 @@ def build_document(input_path, dpi: int = 216, ocr: str = "auto", on_progress=No
         if on_progress is not None:
             on_progress(0, total)
         for index in range(total):
+            if should_cancel is not None and should_cancel():
+                raise ConversionCancelled("已取消转换")
             with closing(document[index]) as page:
-                pages.append(analyze_page(page, index + 1, scanner, dpi, ocr, state))
+                width, height = page.get_size()
+                lines = extract_lines(page, scanner, dpi, ocr)
+                if should_cancel is not None and should_cancel():
+                    raise ConversionCancelled("已取消转换")
+                if engine == "llm":
+                    try:
+                        pages.append(analyze_page_with_llm(
+                            page, index + 1, lines, width, height, llm_client, assets_dir
+                        ))
+                    except Exception as error:  # noqa: BLE001 - fall back to deterministic layout
+                        warnings.append(f"第 {index + 1} 页 LLM 分析失败，已回退规则引擎：{error}")
+                        pages.append(analyze_lines(lines, index + 1, width, height, state))
+                else:
+                    pages.append(analyze_lines(lines, index + 1, width, height, state))
             if on_progress is not None:
                 on_progress(index + 1, total)
     if pages:
@@ -496,8 +531,12 @@ def build_document(input_path, dpi: int = 216, ocr: str = "auto", on_progress=No
                     else:
                         kept.append(block)
                 page.blocks = kept
-    return Document(
-        source=str(input_path),
-        pages=pages,
-        meta={"engine": "pdf2tex semantic", "version": __version__, "dpi": dpi, "ocr": ocr},
-    )
+    meta = {
+        "engine": "pdf2tex semantic/llm" if engine == "llm" else "pdf2tex semantic",
+        "version": __version__, "dpi": dpi, "ocr": ocr,
+    }
+    if warnings:
+        meta["warnings"] = warnings
+    if engine == "llm" and llm_client is not None:
+        meta["llm"] = {"model": llm_client.config.model, "base_url": llm_client.config.base_url}
+    return Document(source=str(input_path), pages=pages, meta=meta)
