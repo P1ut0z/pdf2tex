@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pdf2tex.local/schemas/llm-document/1.0",
+  "title": "LLM 文档级理解输出",
+  "description": "输入页面缩略图与各页标题候选，输出文档类型、学科、大纲与全局编号规则，作为页面级理解的上下文。兼容 OpenAI strict structured output。",
+  "type": "object",
+  "required": ["doc_type", "subject", "grade", "template", "numbering", "answer_location", "outline", "notes"],
+  "additionalProperties": false,
+  "properties": {
+    "doc_type": { "type": "string", "enum": ["exam", "workbook", "handout", "answer_book", "mixed", "other"] },
+    "subject": { "type": "string", "enum": ["math", "physics", "chemistry", "biology", "geography", "history", "politics", "chinese", "english", "general", "unknown"] },
+    "grade": { "type": ["string", "null"] },
+    "template": { "type": "string", "enum": ["exam", "workbook", "handout"] },
+    "numbering": {
+      "type": "object",
+      "required": ["section_style", "question_scope", "subquestion_style"],
+      "additionalProperties": false,
+      "properties": {
+        "section_style": { "type": "string", "enum": ["chinese", "arabic", "roman", "none"] },
+        "question_scope": { "type": "string", "enum": ["document", "section"] },
+        "subquestion_style": { "type": "string", "enum": ["paren_arabic", "circled", "paren_roman", "alpha"] }
+      }
+    },
+    "answer_location": { "type": "string", "enum": ["none", "inline", "end_of_section", "end_of_document", "mixed"] },
+    "outline": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["level", "number", "title", "page_index", "role", "question_type", "first_question", "last_question"],
+        "additionalProperties": false,
+        "properties": {
+          "level": { "type": "integer", "minimum": 1, "maximum": 4 },
+          "number": { "type": ["string", "null"] },
+          "title": { "type": "string" },
+          "page_index": { "type": "integer", "minimum": 1 },
+          "role": { "type": "string", "enum": ["chapter", "topic", "question_group", "answer_section", "other"] },
+          "question_type": { "type": ["string", "null"] },
+          "first_question": { "type": ["string", "null"] },
+          "last_question": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "notes": { "type": "string", "maxLength": 500, "description": "对页面级理解有帮助的全局观察，如“答案集中在第 7–8 页”" }
+  }
+}

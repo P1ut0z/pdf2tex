@@ -1,0 +1,600 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pdf2tex.local/schemas/education/1.0",
+  "title": "pdf2tex Education Semantic IR",
+  "description": "以教育内容逻辑结构为中心的语义文档，不含物理分页。所有正文都由程序依据 Physical IR span 组装；source_refs 指向 Physical IR 的 region_id 或 span_id，用于溯源与完整性校验。",
+  "type": "object",
+  "required": ["schema", "schema_version", "document_id", "physical_sha256", "meta", "provenance", "body", "assets", "dispositions", "corrections", "review_queue"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "pdf2tex.education" },
+    "schema_version": { "type": "string", "pattern": "^1\\.\\d+$" },
+    "document_id": { "$ref": "#/$defs/sha256", "description": "与 Physical IR document_id 相同（源 PDF 的 sha256）" },
+    "physical_sha256": { "$ref": "#/$defs/sha256", "description": "所依据的 physical.json 文件哈希；不一致时语义结果失效" },
+    "meta": {
+      "type": "object",
+      "required": ["doc_type", "subject", "template"],
+      "additionalProperties": false,
+      "properties": {
+        "doc_type": { "enum": ["exam", "workbook", "handout", "answer_book", "mixed", "other"] },
+        "subject": { "enum": ["math", "physics", "chemistry", "biology", "geography", "history", "politics", "chinese", "english", "general", "unknown"] },
+        "grade": { "type": ["string", "null"], "examples": ["初二", "高三"] },
+        "language": { "type": "string", "default": "zh-Hans" },
+        "template": { "enum": ["exam", "workbook", "handout"] },
+        "answer_placement": { "enum": ["inline", "end_of_section", "end_of_document", "hidden"], "default": "end_of_document", "description": "答案/解析在输出中的位置；与原文位置无关" },
+        "numbering": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "section_style": { "enum": ["chinese", "arabic", "roman", "none"], "default": "chinese" },
+            "question_scope": { "enum": ["document", "section"], "default": "document", "description": "题号全文连续或每节重新编号" },
+            "subquestion_style": { "enum": ["paren_arabic", "circled", "paren_roman", "alpha"], "default": "paren_arabic" }
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["engine", "created_at"],
+      "additionalProperties": false,
+      "properties": {
+        "engine": { "enum": ["rules", "llm", "hybrid"] },
+        "parser": { "type": "string" },
+        "models": { "type": "array", "items": { "type": "string" } },
+        "prompt_version": { "type": "string" },
+        "llm_schema_version": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "front_matter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/node_id" },
+        "title": { "$ref": "#/$defs/rich_text" },
+        "subtitle": { "$ref": "#/$defs/rich_text" },
+        "info_fields": {
+          "description": "班级、姓名、考号、满分、时长等",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label"],
+            "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string" },
+              "value": { "type": ["string", "null"] },
+              "source_refs": { "$ref": "#/$defs/source_refs" }
+            }
+          }
+        },
+        "instructions": { "type": "array", "items": { "$ref": "#/$defs/content_block" }, "description": "考生须知、注意事项" },
+        "source_refs": { "$ref": "#/$defs/source_refs" }
+      }
+    },
+    "body": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/block" }
+    },
+    "assets": {
+      "description": "语义层使用的资源。可直接复用 Physical IR 资源，也可是重新裁剪/合并后的新资源",
+      "type": "array",
+      "items": { "$ref": "#/$defs/asset" }
+    },
+    "dispositions": {
+      "description": "Physical IR 中每个 region（必要时细到 span）的处理去向。校验器要求每个 region 恰好出现一次",
+      "type": "array",
+      "items": { "$ref": "#/$defs/disposition" }
+    },
+    "corrections": {
+      "description": "相对 Physical IR 原文的所有修改，未登记的改动视为违规",
+      "type": "array",
+      "items": { "$ref": "#/$defs/correction" }
+    },
+    "review_queue": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/review_item" }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "node_id": {
+      "description": "语义节点全局唯一 ID，前缀表示类型：fm(front matter)/sec/par/kb/def/thm/ex/q/sq/ch/ans/sol/math/fig/tab/blk",
+      "type": "string",
+      "pattern": "^(fm|sec|par|kb|def|thm|ex|q|sq|ch|ans|sol|math|fig|tab|blk)-[0-9a-z\\-]+$"
+    },
+    "physical_ref": {
+      "type": "string",
+      "pattern": "^p\\d{4}-r\\d{4}(-s\\d{4}(:\\d+-\\d+)?)?$",
+      "description": "Physical IR region_id 或 span_id；span 可带字符区间 :start-end（Unicode 码点，end 不含）"
+    },
+    "source_refs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/physical_ref" },
+      "uniqueItems": true
+    },
+    "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "review": {
+      "type": "object",
+      "required": ["status"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["auto", "needs_review", "reviewed", "rejected"] },
+        "items": { "type": "array", "items": { "type": "string", "pattern": "^rv-\\d+$" }, "description": "关联的 review_queue 条目" }
+      }
+    },
+    "node_common": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/node_id" },
+        "source_refs": { "$ref": "#/$defs/source_refs" },
+        "confidence": { "$ref": "#/$defs/confidence" },
+        "review": { "$ref": "#/$defs/review" }
+      }
+    },
+
+    "rich_text": {
+      "description": "富文本：行内节点数组。文本与公式分离，公式不进入文本转义流程",
+      "type": "array",
+      "items": { "$ref": "#/$defs/inline" }
+    },
+    "inline": {
+      "oneOf": [
+        { "$ref": "#/$defs/inline_text" },
+        { "$ref": "#/$defs/inline_math" },
+        { "$ref": "#/$defs/inline_blank" },
+        { "$ref": "#/$defs/inline_image" },
+        { "$ref": "#/$defs/inline_ref" },
+        { "$ref": "#/$defs/inline_break" }
+      ]
+    },
+    "inline_text": {
+      "type": "object",
+      "required": ["t", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "t": { "const": "text" },
+        "text": { "type": "string", "description": "Unicode 纯文本，渲染时统一转义" },
+        "refs": { "$ref": "#/$defs/source_refs" },
+        "correction_id": { "$ref": "#/$defs/correction_id" },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bold": { "type": "boolean" },
+            "italic": { "type": "boolean" },
+            "underline": { "type": "boolean" },
+            "emphasis_dot": { "type": "boolean", "description": "着重号" },
+            "wavy": { "type": "boolean" },
+            "family": { "enum": ["serif", "sans", "kai", "fang", "mono"] }
+          }
+        }
+      }
+    },
+    "inline_math": {
+      "type": "object",
+      "required": ["t", "latex"],
+      "additionalProperties": false,
+      "properties": {
+        "t": { "const": "math" },
+        "latex": { "type": "string", "minLength": 1, "description": "不含定界符的数学模式 LaTeX，须通过白名单校验" },
+        "refs": { "$ref": "#/$defs/source_refs" },
+        "origin": { "enum": ["native", "parser", "reocr", "corrected"], "default": "parser" },
+        "render": { "enum": ["latex", "image"], "default": "latex", "description": "无法可靠识别时以原图渲染并进入审核" },
+        "asset_id": { "$ref": "#/$defs/asset_id" },
+        "correction_id": { "$ref": "#/$defs/correction_id" }
+      },
+      "if": { "properties": { "render": { "const": "image" } }, "required": ["render"] },
+      "then": { "required": ["asset_id"] }
+    },
+    "inline_blank": {
+      "description": "填空横线或选择题答题括号",
+      "type": "object",
+      "required": ["t", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "t": { "const": "blank" },
+        "id": { "type": "string", "pattern": "^blk-[0-9a-z\\-]+$" },
+        "style": { "enum": ["underline", "paren", "box"], "default": "underline" },
+        "width_em": { "type": ["number", "null"], "minimum": 1, "description": "null 表示由模板决定" },
+        "refs": { "$ref": "#/$defs/source_refs" }
+      }
+    },
+    "inline_image": {
+      "description": "嵌入行内的小图（特殊符号、图形选项中的小图等）",
+      "type": "object",
+      "required": ["t", "asset_id"],
+      "additionalProperties": false,
+      "properties": {
+        "t": { "const": "image" },
+        "asset_id": { "$ref": "#/$defs/asset_id" },
+        "height_em": { "type": "number", "exclusiveMinimum": 0, "default": 1 },
+        "refs": { "$ref": "#/$defs/source_refs" }
+      }
+    },
+    "inline_ref": {
+      "description": "对语义节点的交叉引用（如“如图1”中的图号），渲染为 \\ref",
+      "type": "object",
+      "required": ["t", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "t": { "const": "ref" },
+        "target": { "$ref": "#/$defs/node_id" },
+        "fallback_text": { "type": "string" }
+      }
+    },
+    "inline_break": {
+      "type": "object",
+      "required": ["t"],
+      "additionalProperties": false,
+      "properties": { "t": { "const": "br" } }
+    },
+
+    "block": {
+      "oneOf": [
+        { "$ref": "#/$defs/section" },
+        { "$ref": "#/$defs/paragraph" },
+        { "$ref": "#/$defs/knowledge_block" },
+        { "$ref": "#/$defs/definition" },
+        { "$ref": "#/$defs/theorem" },
+        { "$ref": "#/$defs/example" },
+        { "$ref": "#/$defs/question" },
+        { "$ref": "#/$defs/display_math" },
+        { "$ref": "#/$defs/figure" },
+        { "$ref": "#/$defs/table" }
+      ]
+    },
+    "content_block": {
+      "description": "题干、答案、解析等内部允许的块",
+      "oneOf": [
+        { "$ref": "#/$defs/paragraph" },
+        { "$ref": "#/$defs/display_math" },
+        { "$ref": "#/$defs/table" },
+        { "$ref": "#/$defs/figure" }
+      ]
+    },
+
+    "section": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "required": ["id", "type", "level", "title", "children", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "section" },
+        "level": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "original_number": { "type": ["string", "null"], "examples": ["一", "第二章", "专题3"] },
+        "title": { "$ref": "#/$defs/rich_text" },
+        "role": { "enum": ["chapter", "topic", "question_group", "answer_section", "other"], "default": "other" },
+        "question_type": { "$ref": "#/$defs/question_type", "description": "role=question_group 时该组的题型" },
+        "score": { "$ref": "#/$defs/score" },
+        "instructions": { "$ref": "#/$defs/rich_text", "description": "如“本大题共 8 小题，每小题 5 分”" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/block" } }
+      }
+    },
+    "paragraph": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "required": ["id", "type", "content", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "paragraph" },
+        "role": { "enum": ["body", "note", "material", "caption", "other"], "default": "body", "description": "material=阅读材料" },
+        "content": { "$ref": "#/$defs/rich_text" }
+      }
+    },
+    "knowledge_block": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "required": ["id", "type", "children", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "knowledge_block" },
+        "title": { "$ref": "#/$defs/rich_text" },
+        "kind": { "enum": ["knowledge", "method", "summary", "tip", "warning"], "default": "knowledge" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/block" } }
+      }
+    },
+    "definition": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "required": ["id", "type", "content", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "definition" },
+        "term": { "$ref": "#/$defs/rich_text" },
+        "content": { "type": "array", "items": { "$ref": "#/$defs/content_block" } }
+      }
+    },
+    "theorem": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "required": ["id", "type", "content", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "theorem" },
+        "kind": { "enum": ["theorem", "lemma", "corollary", "law", "formula"], "default": "theorem" },
+        "name": { "$ref": "#/$defs/rich_text" },
+        "content": { "type": "array", "items": { "$ref": "#/$defs/content_block" } },
+        "proof": { "type": "array", "items": { "$ref": "#/$defs/content_block" } }
+      }
+    },
+    "example": {
+      "description": "例题：结构与 question 相同，渲染为 example 环境",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/question_body" }],
+      "required": ["id", "type", "stem", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "example" }
+      }
+    },
+    "question": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/question_body" }],
+      "required": ["id", "type", "question_type", "stem", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "question" }
+      }
+    },
+    "question_body": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "properties": {
+        "original_number": { "type": ["string", "null"], "description": "原文题号，用于完整性核对；输出题号由 LaTeX 自动生成" },
+        "question_type": { "$ref": "#/$defs/question_type" },
+        "score": { "$ref": "#/$defs/score" },
+        "subject": { "type": ["string", "null"] },
+        "source_label": { "type": ["string", "null"], "description": "如“（2023·北京卷）”" },
+        "stem": { "type": "array", "items": { "$ref": "#/$defs/content_block" } },
+        "choices": { "type": "array", "items": { "$ref": "#/$defs/choice" } },
+        "subquestions": { "type": "array", "items": { "$ref": "#/$defs/subquestion" } },
+        "figures": { "type": "array", "items": { "$ref": "#/$defs/figure" }, "description": "题目附属插图（不随 LaTeX 浮动）" },
+        "answer": { "$ref": "#/$defs/answer" },
+        "solution": { "$ref": "#/$defs/solution" },
+        "layout_hints": { "$ref": "#/$defs/layout_hints" },
+        "page_span": {
+          "description": "原文所在页范围，仅用于溯源与审核预览",
+          "type": "array",
+          "prefixItems": [{ "type": "integer", "minimum": 1 }, { "type": "integer", "minimum": 1 }],
+          "items": false,
+          "minItems": 2
+        }
+      }
+    },
+    "subquestion": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "required": ["id", "type", "stem", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "subquestion" },
+        "original_label": { "type": ["string", "null"], "examples": ["(1)", "①", "i."] },
+        "question_type": { "$ref": "#/$defs/question_type" },
+        "score": { "$ref": "#/$defs/score" },
+        "stem": { "type": "array", "items": { "$ref": "#/$defs/content_block" } },
+        "choices": { "type": "array", "items": { "$ref": "#/$defs/choice" } },
+        "subquestions": { "type": "array", "items": { "$ref": "#/$defs/subquestion" } },
+        "figures": { "type": "array", "items": { "$ref": "#/$defs/figure" } },
+        "answer": { "$ref": "#/$defs/answer" },
+        "solution": { "$ref": "#/$defs/solution" },
+        "layout_hints": { "$ref": "#/$defs/layout_hints" }
+      }
+    },
+    "choice": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "required": ["id", "type", "label", "content", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "choice" },
+        "label": { "type": "string", "pattern": "^[A-H]$" },
+        "content": { "$ref": "#/$defs/rich_text" },
+        "figure": { "$ref": "#/$defs/figure", "description": "图形选项" }
+      }
+    },
+    "answer": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "required": ["id", "type", "content", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "answer" },
+        "choice_labels": { "type": "array", "items": { "type": "string", "pattern": "^[A-H]$" }, "description": "选择题答案，便于校验与题库导出" },
+        "content": { "type": "array", "items": { "$ref": "#/$defs/content_block" } },
+        "original_location": { "enum": ["inline", "end_of_section", "end_of_document", "separate_file"], "description": "原文答案所在位置" }
+      }
+    },
+    "solution": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "required": ["id", "type", "content", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "solution" },
+        "kind": { "enum": ["analysis", "solution", "comment"], "default": "solution", "description": "分析 / 详解 / 点评" },
+        "content": { "type": "array", "items": { "$ref": "#/$defs/content_block" } },
+        "original_location": { "enum": ["inline", "end_of_section", "end_of_document", "separate_file"] }
+      }
+    },
+    "display_math": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "required": ["id", "type", "latex", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "display_math" },
+        "latex": { "type": "string", "minLength": 1 },
+        "env": { "enum": ["equation*", "align*", "gather*", "cases"], "default": "equation*" },
+        "tag": { "type": ["string", "null"], "description": "原文公式编号，如 ①、(1)" },
+        "origin": { "enum": ["native", "parser", "reocr", "corrected"], "default": "parser" },
+        "render": { "enum": ["latex", "image"], "default": "latex" },
+        "asset_id": { "$ref": "#/$defs/asset_id" },
+        "correction_id": { "$ref": "#/$defs/correction_id" }
+      },
+      "if": { "properties": { "render": { "const": "image" } }, "required": ["render"] },
+      "then": { "required": ["asset_id"] }
+    },
+    "figure": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/node_common" }],
+      "required": ["id", "type", "asset_id", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "figure" },
+        "asset_id": { "$ref": "#/$defs/asset_id" },
+        "label": { "type": ["string", "null"], "description": "原文图号，如“图1”“甲”" },
+        "caption": { "$ref": "#/$defs/rich_text" },
+        "natural_width_pt": { "type": "number", "exclusiveMinimum": 0, "description": "原文中的物理宽度，用于排版规划" },
+        "natural_height_pt": { "type": "number", "exclusiveMinimum": 0 },
+        "subfigures": { "type": "array", "items": { "$ref": "#/$defs/figure" } }
+      }
+    },
+    "table": {
+      "type": "object",
+      "required": ["id", "type", "source_refs"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "const": "table" },
+        "label": { "type": ["string", "null"] },
+        "caption": { "$ref": "#/$defs/rich_text" },
+        "render": { "enum": ["tabular", "image"], "default": "tabular", "description": "复杂表格可先以图片保留并进入审核" },
+        "asset_id": { "$ref": "#/$defs/asset_id" },
+        "header_rows": { "type": "integer", "minimum": 0, "default": 1 },
+        "col_align": { "type": "array", "items": { "enum": ["l", "c", "r"] } },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["content"],
+              "additionalProperties": false,
+              "properties": {
+                "content": { "$ref": "#/$defs/rich_text" },
+                "row_span": { "type": "integer", "minimum": 1, "default": 1 },
+                "col_span": { "type": "integer", "minimum": 1, "default": 1 },
+                "covered": { "type": "boolean", "default": false, "description": "被合并单元格覆盖的占位" }
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        { "$ref": "#/$defs/node_common" },
+        {
+          "if": { "properties": { "render": { "const": "image" } }, "required": ["render"] },
+          "then": { "required": ["asset_id"] },
+          "else": { "required": ["rows"] }
+        }
+      ]
+    },
+
+    "question_type": {
+      "enum": ["single_choice", "multiple_choice", "indefinite_choice", "true_false", "fill_blank", "calculation", "proof", "short_answer", "experiment", "drawing", "reading", "essay", "composite", "other"]
+    },
+    "score": {
+      "description": "分值；原文未标注为 null",
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "layout_hints": {
+      "description": "可选排版建议（来自规则或 LLM）。最终版式由 eduexam.sty 在 TeX 端测量决定，hint 仅作为偏好",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "choice_columns": { "enum": ["auto", 1, 2, 4], "default": "auto" },
+        "figure_placement": { "enum": ["auto", "right", "below", "grid", "inline"], "default": "auto" },
+        "figure_width_ratio": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "keep_together": { "enum": ["auto", "always", "never"], "default": "auto" },
+        "answer_space": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["none", "lines", "blank", "box", "grid"] },
+            "lines": { "type": "integer", "minimum": 0 },
+            "height_mm": { "type": "number", "minimum": 0 }
+          }
+        }
+      }
+    },
+
+    "asset_id": { "type": "string", "pattern": "^a\\d{4,}$" },
+    "asset": {
+      "type": "object",
+      "required": ["asset_id", "kind", "path", "sha256", "source_refs"],
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": { "$ref": "#/$defs/asset_id" },
+        "kind": { "enum": ["figure_raster", "figure_vector", "math_image", "table_image", "inline_image"] },
+        "path": { "type": "string", "pattern": "^figures/[^/\\\\:]+\\.(png|jpg|pdf)$", "description": "工程内相对路径，统一放在 figures/" },
+        "physical_asset_id": { "$ref": "#/$defs/asset_id", "description": "直接复用 Physical IR 资源时填写" },
+        "page_index": { "type": "integer", "minimum": 1 },
+        "crop_bbox": {
+          "type": "array",
+          "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "number" }, { "type": "number" }],
+          "items": false,
+          "minItems": 4,
+          "description": "归一化裁剪框（与 Physical IR 同坐标系）"
+        },
+        "dpi": { "type": "integer" },
+        "width_pt": { "type": "number" },
+        "height_pt": { "type": "number" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "source_refs": { "$ref": "#/$defs/source_refs" },
+        "user_replaced": { "type": "boolean", "default": false, "description": "用户替换过资源后，重新解析不得覆盖" }
+      }
+    },
+
+    "disposition": {
+      "type": "object",
+      "required": ["ref", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "ref": { "$ref": "#/$defs/physical_ref" },
+        "status": { "enum": ["used", "filtered", "pending"] },
+        "node_ids": { "type": "array", "items": { "$ref": "#/$defs/node_id" }, "description": "status=used 时承载该内容的语义节点" },
+        "reason": {
+          "enum": ["header", "footer", "page_number", "watermark", "decoration", "duplicate", "advertisement", "blank_answer_area", "empty", "other"],
+          "description": "status=filtered 时必填"
+        },
+        "note": { "type": "string" }
+      },
+      "allOf": [
+        { "if": { "properties": { "status": { "const": "used" } } }, "then": { "required": ["node_ids"] } },
+        { "if": { "properties": { "status": { "const": "filtered" } } }, "then": { "required": ["reason"] } }
+      ]
+    },
+    "correction_id": { "type": "string", "pattern": "^cor-\\d+$" },
+    "correction": {
+      "type": "object",
+      "required": ["id", "target", "field", "original", "corrected", "reason", "by", "needs_review"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/correction_id" },
+        "target": { "$ref": "#/$defs/physical_ref", "description": "被修改的 span（或 display_math region）" },
+        "field": { "enum": ["text", "latex", "split", "merge", "kind"], "description": "kind=把 text span 改判为 inline_math 等" },
+        "original": { "type": "string" },
+        "corrected": { "type": "string" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "evidence": { "enum": ["image", "context", "cross_parser", "math_syntax", "user"] },
+        "by": { "type": "string", "description": "模型名、rules 或 user" },
+        "edit_distance": { "type": "integer", "minimum": 0 },
+        "needs_review": { "type": "boolean" }
+      }
+    },
+    "review_item": {
+      "type": "object",
+      "required": ["id", "severity", "category", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^rv-\\d+$" },
+        "node_id": { "$ref": "#/$defs/node_id" },
+        "refs": { "$ref": "#/$defs/source_refs" },
+        "severity": { "enum": ["critical", "major", "minor"], "description": "critical=可能影响题意（符号、条件、选项、关键插图）" },
+        "category": { "enum": ["text", "math", "structure", "choice", "figure", "table", "association", "answer", "coverage", "layout"] },
+        "message": { "type": "string" },
+        "status": { "enum": ["open", "resolved", "dismissed"], "default": "open" }
+      }
+    }
+  }
+}

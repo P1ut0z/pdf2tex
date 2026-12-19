@@ -1,0 +1,126 @@
+{
+  "schema": "pdf2tex.education",
+  "schema_version": "1.0",
+  "document_id": "1111111111111111111111111111111111111111111111111111111111111111",
+  "physical_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+  "meta": {
+    "doc_type": "exam",
+    "subject": "physics",
+    "grade": "高一",
+    "template": "exam",
+    "answer_placement": "end_of_document",
+    "numbering": { "section_style": "chinese", "question_scope": "document", "subquestion_style": "paren_arabic" }
+  },
+  "provenance": {
+    "engine": "llm",
+    "parser": "rapidocr",
+    "models": ["qwen-vl-max"],
+    "prompt_version": "page-2026.12.1",
+    "llm_schema_version": "1.0",
+    "created_at": "2026-12-16T14:02:00+08:00"
+  },
+  "front_matter": {
+    "id": "fm-0",
+    "title": [{ "t": "text", "text": "高一物理期中测试", "refs": ["p0001-r0001-s0001"] }],
+    "source_refs": ["p0001-r0001"]
+  },
+  "body": [
+    {
+      "id": "sec-01",
+      "type": "section",
+      "level": 1,
+      "role": "question_group",
+      "original_number": "一",
+      "question_type": "single_choice",
+      "score": 16,
+      "title": [{ "t": "text", "text": "选择题", "refs": ["p0001-r0002-s0001:2-5"] }],
+      "instructions": [{ "t": "text", "text": "每小题 4 分，共 16 分", "refs": ["p0001-r0002-s0001:6-20"] }],
+      "source_refs": ["p0001-r0002"],
+      "review": { "status": "auto" },
+      "children": [
+        {
+          "id": "q-0001",
+          "type": "question",
+          "original_number": "1",
+          "question_type": "single_choice",
+          "score": 4,
+          "page_span": [1, 1],
+          "source_refs": ["p0001-r0003", "p0001-r0004", "p0001-r0005"],
+          "confidence": 0.93,
+          "review": { "status": "auto" },
+          "stem": [
+            {
+              "id": "par-0001",
+              "type": "paragraph",
+              "source_refs": ["p0001-r0003"],
+              "content": [
+                { "t": "text", "text": "如图所示，质量为", "refs": ["p0001-r0003-s0001:3-11"] },
+                { "t": "math", "latex": "m", "refs": ["p0001-r0003-s0002"], "origin": "parser" },
+                { "t": "text", "text": "的物体静止在倾角为", "refs": ["p0001-r0003-s0003"], "correction_id": "cor-1" },
+                { "t": "math", "latex": "\\theta", "refs": ["p0001-r0003-s0004"], "origin": "parser" },
+                { "t": "text", "text": "的斜面上，则斜面对物体的支持力大小为", "refs": ["p0001-r0003-s0005:0-18"] },
+                { "t": "blank", "id": "blk-0001", "style": "paren", "width_em": null, "refs": ["p0001-r0003-s0005:18-22"] }
+              ]
+            }
+          ],
+          "figures": [
+            {
+              "id": "fig-0001",
+              "type": "figure",
+              "asset_id": "a0001",
+              "label": null,
+              "natural_width_pt": 154.8,
+              "natural_height_pt": 101.0,
+              "source_refs": ["p0001-r0004"]
+            }
+          ],
+          "choices": [
+            { "id": "ch-0001-a", "type": "choice", "label": "A", "content": [{ "t": "math", "latex": "mg", "refs": ["p0001-r0005-s0002"] }], "source_refs": ["p0001-r0005-s0001", "p0001-r0005-s0002"] },
+            { "id": "ch-0001-b", "type": "choice", "label": "B", "content": [{ "t": "math", "latex": "mg\\cos\\theta", "refs": ["p0001-r0005-s0004"] }], "source_refs": ["p0001-r0005-s0003", "p0001-r0005-s0004"] },
+            { "id": "ch-0001-c", "type": "choice", "label": "C", "content": [{ "t": "math", "latex": "mg\\sin\\theta", "refs": ["p0001-r0005-s0006"] }], "source_refs": ["p0001-r0005-s0005", "p0001-r0005-s0006"] },
+            { "id": "ch-0001-d", "type": "choice", "label": "D", "content": [{ "t": "math", "latex": "mg\\tan\\theta", "refs": ["p0001-r0005-s0008"] }], "source_refs": ["p0001-r0005-s0007", "p0001-r0005-s0008"] }
+          ],
+          "layout_hints": { "choice_columns": "auto", "figure_placement": "right" }
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "asset_id": "a0001",
+      "kind": "figure_raster",
+      "path": "figures/figure_001.png",
+      "physical_asset_id": "a0002",
+      "page_index": 1,
+      "crop_bbox": [0.66, 0.14, 0.92, 0.26],
+      "dpi": 300,
+      "width_pt": 154.8,
+      "height_pt": 101.0,
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "source_refs": ["p0001-r0004"]
+    }
+  ],
+  "dispositions": [
+    { "ref": "p0001-r0001", "status": "used", "node_ids": ["fm-0"] },
+    { "ref": "p0001-r0002", "status": "used", "node_ids": ["sec-01"] },
+    { "ref": "p0001-r0003", "status": "used", "node_ids": ["q-0001", "par-0001"] },
+    { "ref": "p0001-r0004", "status": "used", "node_ids": ["fig-0001"] },
+    { "ref": "p0001-r0005", "status": "used", "node_ids": ["ch-0001-a", "ch-0001-b", "ch-0001-c", "ch-0001-d"] },
+    { "ref": "p0001-r0006", "status": "filtered", "reason": "page_number" }
+  ],
+  "corrections": [
+    {
+      "id": "cor-1",
+      "target": "p0001-r0003-s0003",
+      "field": "text",
+      "original": "的物休静止在倾角为",
+      "corrected": "的物体静止在倾角为",
+      "reason": "“物休”应为“物体”，图像中字形为“体”",
+      "evidence": "image",
+      "by": "qwen-vl-max",
+      "edit_distance": 1,
+      "needs_review": false
+    }
+  ],
+  "review_queue": []
+}

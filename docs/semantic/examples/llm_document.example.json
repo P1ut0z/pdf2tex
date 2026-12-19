@@ -1,0 +1,12 @@
+{
+  "doc_type": "exam",
+  "subject": "physics",
+  "grade": "高一",
+  "template": "exam",
+  "numbering": { "section_style": "chinese", "question_scope": "document", "subquestion_style": "paren_arabic" },
+  "answer_location": "none",
+  "outline": [
+    { "level": 1, "number": "一", "title": "选择题", "page_index": 1, "role": "question_group", "question_type": "single_choice", "first_question": "1", "last_question": "4" }
+  ],
+  "notes": "单栏试卷，无答案页。"
+}

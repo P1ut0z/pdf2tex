@@ -1,0 +1,265 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pdf2tex.local/schemas/physical/1.0",
+  "title": "pdf2tex Physical IR",
+  "description": "原始识别证据层：描述 PDF 每页客观存在的内容与识别结果。坐标统一为页面左上角原点的归一化坐标 [x0, y0, x1, y1]，取值 0–1；乘以 width_pt / height_pt 得到 PDF 点（bp）。坐标基于已应用 /Rotate 后的显示方向。",
+  "type": "object",
+  "required": ["schema", "schema_version", "document_id", "source", "parsers", "pages", "assets"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "pdf2tex.physical" },
+    "schema_version": { "type": "string", "pattern": "^1\\.\\d+$" },
+    "document_id": { "$ref": "#/$defs/sha256", "description": "等于 source.sha256，作为文档级稳定 ID" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "source": {
+      "type": "object",
+      "required": ["filename", "sha256", "bytes", "page_count"],
+      "additionalProperties": false,
+      "properties": {
+        "filename": { "type": "string" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "page_count": { "type": "integer", "minimum": 1 },
+        "pdf_version": { "type": "string" },
+        "encrypted": { "type": "boolean" }
+      }
+    },
+    "parsers": {
+      "description": "本次参与识别的解析器；Region.parser 必须引用此处的 name",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "version"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9_\\-]+$", "examples": ["pdfium", "rapidocr", "mineru", "paddleocr_vl", "pix2text", "llm_region"] },
+          "version": { "type": "string" },
+          "model": { "type": "string" },
+          "config_hash": { "type": "string" }
+        }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/page" }
+    },
+    "assets": {
+      "description": "从页面导出的资源（页面渲染图、图形裁剪、矢量图形 PDF）",
+      "type": "array",
+      "items": { "$ref": "#/$defs/asset" }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "bbox": {
+      "description": "归一化 [x0, y0, x1, y1]，左上角原点，x0<=x1, y0<=y1",
+      "type": "array",
+      "prefixItems": [
+        { "type": "number", "minimum": 0, "maximum": 1 },
+        { "type": "number", "minimum": 0, "maximum": 1 },
+        { "type": "number", "minimum": 0, "maximum": 1 },
+        { "type": "number", "minimum": 0, "maximum": 1 }
+      ],
+      "items": false,
+      "minItems": 4
+    },
+    "confidence": {
+      "description": "0–1；解析器不提供时为 null",
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "page_id": { "type": "string", "pattern": "^p\\d{4}$" },
+    "region_id": { "type": "string", "pattern": "^p\\d{4}-r\\d{4}$" },
+    "line_id": { "type": "string", "pattern": "^p\\d{4}-r\\d{4}-l\\d{3}$" },
+    "span_id": { "type": "string", "pattern": "^p\\d{4}-r\\d{4}-s\\d{4}$" },
+    "asset_id": { "type": "string", "pattern": "^a\\d{4,}$" },
+    "page": {
+      "type": "object",
+      "required": ["page_id", "index", "width_pt", "height_pt", "rotation", "kind", "render", "regions"],
+      "additionalProperties": false,
+      "properties": {
+        "page_id": { "$ref": "#/$defs/page_id" },
+        "index": { "type": "integer", "minimum": 1, "description": "1 起的页序号" },
+        "width_pt": { "type": "number", "exclusiveMinimum": 0, "description": "裁切框（CropBox）在显示方向上的宽度" },
+        "height_pt": { "type": "number", "exclusiveMinimum": 0 },
+        "rotation": { "enum": [0, 90, 180, 270], "description": "PDF /Rotate 值，坐标已按它转换" },
+        "kind": { "enum": ["digital", "scanned", "mixed", "blank"] },
+        "native_text_chars": { "type": "integer", "minimum": 0 },
+        "image_coverage": { "type": "number", "minimum": 0, "maximum": 1, "description": "位图对象覆盖页面面积比例" },
+        "render": {
+          "type": "object",
+          "required": ["asset_id", "dpi", "width_px", "height_px"],
+          "additionalProperties": false,
+          "properties": {
+            "asset_id": { "$ref": "#/$defs/asset_id" },
+            "dpi": { "type": "integer", "minimum": 72, "maximum": 1200 },
+            "width_px": { "type": "integer", "minimum": 1 },
+            "height_px": { "type": "integer", "minimum": 1 },
+            "preprocess": {
+              "description": "对识别用图执行的预处理；原图始终保留",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["op"],
+                "properties": {
+                  "op": { "enum": ["deskew", "rotate", "crop_border", "contrast", "denoise", "resample"] },
+                  "params": { "type": "object" }
+                }
+              }
+            },
+            "deskew_deg": { "type": "number", "description": "若识别在纠偏图上进行，记录角度；bbox 已换算回原始页面坐标" }
+          }
+        },
+        "columns_hint": { "type": ["integer", "null"], "minimum": 1, "maximum": 4 },
+        "regions": { "type": "array", "items": { "$ref": "#/$defs/region" } }
+      }
+    },
+    "region": {
+      "type": "object",
+      "required": ["region_id", "page_id", "type", "bbox", "reading_order", "parser", "confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "region_id": { "$ref": "#/$defs/region_id" },
+        "page_id": { "$ref": "#/$defs/page_id" },
+        "type": {
+          "enum": ["text", "title", "display_math", "figure", "table", "header", "footer", "page_number", "watermark", "unknown"],
+          "description": "解析器给出的物理类型；语义类型由 Education IR 决定"
+        },
+        "bbox": { "$ref": "#/$defs/bbox" },
+        "reading_order": { "type": "integer", "minimum": 0, "description": "解析器给出的页内初始阅读顺序" },
+        "column": { "type": ["integer", "null"], "minimum": 0 },
+        "parser": { "type": "string" },
+        "confidence": { "$ref": "#/$defs/confidence" },
+        "lines": {
+          "description": "text/title/header/footer/page_number 区域的行；其余类型可省略",
+          "type": "array",
+          "items": { "$ref": "#/$defs/line" }
+        },
+        "latex": { "type": "string", "description": "display_math：解析器识别出的 LaTeX，不含定界符" },
+        "math_span_id": { "$ref": "#/$defs/span_id", "description": "display_math：对应的数学 span，供语义层引用" },
+        "table": { "$ref": "#/$defs/table" },
+        "asset_id": { "$ref": "#/$defs/asset_id", "description": "figure / table / display_math 的裁剪资源" },
+        "alternatives": {
+          "description": "其他解析器对同一区域的候选结果（区域级重识别、交叉验证）",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["parser", "content"],
+            "additionalProperties": false,
+            "properties": {
+              "parser": { "type": "string" },
+              "content": { "type": "string" },
+              "kind": { "enum": ["text", "latex", "html"] },
+              "confidence": { "$ref": "#/$defs/confidence" }
+            }
+          }
+        },
+        "raw_ref": { "type": "string", "description": "解析器原始输出在 raw/ 目录中的相对路径与 JSON Pointer，例如 raw/mineru/p0001.json#/blocks/3" },
+        "metadata": { "type": "object", "description": "字号、粗体、颜色等样式信息，自由扩展" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "display_math" } } },
+          "then": { "required": ["latex", "math_span_id"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "figure" } } },
+          "then": { "required": ["asset_id"] }
+        },
+        {
+          "if": { "properties": { "type": { "enum": ["text", "title", "header", "footer", "page_number"] } } },
+          "then": { "required": ["lines"] }
+        }
+      ]
+    },
+    "line": {
+      "type": "object",
+      "required": ["line_id", "bbox", "spans"],
+      "additionalProperties": false,
+      "properties": {
+        "line_id": { "$ref": "#/$defs/line_id" },
+        "bbox": { "$ref": "#/$defs/bbox" },
+        "angle": { "type": "number", "default": 0 },
+        "spans": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/span" } }
+      }
+    },
+    "span": {
+      "description": "最小可引用单元。LLM 只能通过 span_id 引用原文，不能自行写入文本。",
+      "type": "object",
+      "required": ["span_id", "kind", "content", "confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "span_id": { "$ref": "#/$defs/span_id" },
+        "kind": { "enum": ["text", "inline_math"] },
+        "content": { "type": "string", "description": "text：Unicode 原文；inline_math：不含定界符的 LaTeX" },
+        "bbox": { "$ref": "#/$defs/bbox" },
+        "confidence": { "$ref": "#/$defs/confidence" },
+        "source": { "enum": ["native", "ocr", "formula_ocr", "llm_region"], "description": "native=PDF 文字层" },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "font_size_pt": { "type": "number" },
+            "bold": { "type": "boolean" },
+            "italic": { "type": "boolean" },
+            "family": { "enum": ["serif", "sans", "mono", "kai", "fang", "unknown"] },
+            "color": { "type": "string", "pattern": "^[0-9A-F]{6}$" },
+            "underline": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "table": {
+      "type": "object",
+      "required": ["n_rows", "n_cols", "cells"],
+      "additionalProperties": false,
+      "properties": {
+        "n_rows": { "type": "integer", "minimum": 1 },
+        "n_cols": { "type": "integer", "minimum": 1 },
+        "header_rows": { "type": "integer", "minimum": 0, "default": 0 },
+        "cells": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["row", "col", "span_ids"],
+            "additionalProperties": false,
+            "properties": {
+              "row": { "type": "integer", "minimum": 0 },
+              "col": { "type": "integer", "minimum": 0 },
+              "row_span": { "type": "integer", "minimum": 1, "default": 1 },
+              "col_span": { "type": "integer", "minimum": 1, "default": 1 },
+              "bbox": { "$ref": "#/$defs/bbox" },
+              "span_ids": { "type": "array", "items": { "$ref": "#/$defs/span_id" } }
+            }
+          }
+        },
+        "spans": {
+          "description": "表格单元格内容的 span 池（表格区域不使用 lines 时）",
+          "type": "array",
+          "items": { "$ref": "#/$defs/span" }
+        },
+        "raw_html": { "type": "string" }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "required": ["asset_id", "kind", "path", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": { "$ref": "#/$defs/asset_id" },
+        "kind": { "enum": ["page_render", "figure_raster", "figure_vector", "embedded_image", "region_crop"] },
+        "path": { "type": "string", "pattern": "^[^/\\\\][^:]*$", "description": "相对工程根目录的路径，禁止绝对路径" },
+        "media_type": { "enum": ["image/png", "image/jpeg", "application/pdf"] },
+        "page_id": { "$ref": "#/$defs/page_id" },
+        "bbox": { "$ref": "#/$defs/bbox" },
+        "dpi": { "type": "integer" },
+        "width_px": { "type": "integer" },
+        "height_px": { "type": "integer" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pdf2tex.local/schemas/llm-page/1.0",
+  "title": "LLM 页面级理解输出",
+  "description": "LLM 只输出结构与引用，不输出正文。正文由程序按 refs 从 Physical IR 组装；任何文字修改必须写入 corrections。为兼容 OpenAI strict structured output：所有字段必填、可空字段用 null、不使用 oneOf/if。",
+  "type": "object",
+  "required": ["page_id", "columns", "items", "filtered", "corrections", "uncertain", "open_at_end"],
+  "additionalProperties": false,
+  "properties": {
+    "page_id": { "type": "string", "pattern": "^p\\d{4}$" },
+    "columns": { "type": "integer", "enum": [1, 2, 3] },
+    "items": {
+      "description": "按阅读顺序排列的结构节点（扁平列表 + parent 指针）",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "parent", "continues", "refs", "number", "question_type", "score", "confidence"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^n\\d+$", "description": "页内局部 ID，合并阶段换成全局 ID" },
+          "kind": {
+            "type": "string",
+            "enum": ["doc_title", "doc_subtitle", "info_field", "instructions", "section", "paragraph", "material", "knowledge_block", "definition", "theorem", "example", "question", "subquestion", "choice", "display_math", "figure", "table", "answer", "solution", "blank"]
+          },
+          "parent": {
+            "type": ["string", "null"],
+            "description": "父节点：页内局部 ID（n3）或上下文中仍未结束的全局节点 ID（q-0012）；顶层为 null"
+          },
+          "continues": {
+            "type": ["string", "null"],
+            "description": "本节点是上下文中某个未结束节点（全局 ID）的续写部分时填写，否则 null"
+          },
+          "refs": {
+            "description": "构成该节点自身内容的 Physical 引用（不含子节点内容），按阅读顺序。可带字符区间以拆分同一行中的题号、选项",
+            "type": "array",
+            "items": { "type": "string", "pattern": "^p\\d{4}-r\\d{4}(-s\\d{4}(:\\d+-\\d+)?)?$" }
+          },
+          "number": {
+            "type": ["string", "null"],
+            "description": "原文编号/标号：题号“12”、选项“B”、小问“(2)”、大题“三”、图号“图1”"
+          },
+          "question_type": {
+            "type": ["string", "null"],
+            "enum": ["single_choice", "multiple_choice", "indefinite_choice", "true_false", "fill_blank", "calculation", "proof", "short_answer", "experiment", "drawing", "reading", "essay", "composite", "other", null]
+          },
+          "score": { "type": ["number", "null"] },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "filtered": {
+      "description": "不进入正文的区域",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ref", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "ref": { "type": "string", "pattern": "^p\\d{4}-r\\d{4}(-s\\d{4})?$" },
+          "reason": { "type": "string", "enum": ["header", "footer", "page_number", "watermark", "decoration", "duplicate", "advertisement", "blank_answer_area", "empty", "other"] }
+        }
+      }
+    },
+    "corrections": {
+      "description": "OCR/公式纠错。original 由程序回填，不需要模型输出",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["target", "field", "corrected", "reason", "evidence", "needs_review"],
+        "additionalProperties": false,
+        "properties": {
+          "target": { "type": "string", "pattern": "^p\\d{4}-r\\d{4}(-s\\d{4}(:\\d+-\\d+)?)?$" },
+          "field": { "type": "string", "enum": ["text", "latex", "kind"] },
+          "corrected": { "type": "string" },
+          "reason": { "type": "string", "maxLength": 200 },
+          "evidence": { "type": "string", "enum": ["image", "context", "cross_parser", "math_syntax"] },
+          "needs_review": { "type": "boolean" }
+        }
+      }
+    },
+    "uncertain": {
+      "description": "模型无法确定、需要区域级重识别或人工审核的位置",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ref", "category", "message", "action"],
+        "additionalProperties": false,
+        "properties": {
+          "ref": { "type": "string", "pattern": "^p\\d{4}-r\\d{4}(-s\\d{4}(:\\d+-\\d+)?)?$" },
+          "category": { "type": "string", "enum": ["text", "math", "structure", "choice", "figure", "table", "association"] },
+          "message": { "type": "string", "maxLength": 200 },
+          "action": { "type": "string", "enum": ["reocr_region", "human_review"] }
+        }
+      }
+    },
+    "open_at_end": {
+      "description": "本页结束时仍未结束、可能在下一页继续的节点（局部或全局 ID）",
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

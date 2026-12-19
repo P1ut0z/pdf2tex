@@ -1,0 +1,22 @@
+{
+  "page_id": "p0001",
+  "columns": 1,
+  "items": [
+    { "id": "n1", "kind": "doc_title", "parent": null, "continues": null, "refs": ["p0001-r0001"], "number": null, "question_type": null, "score": null, "confidence": 0.97 },
+    { "id": "n2", "kind": "section", "parent": null, "continues": null, "refs": ["p0001-r0002"], "number": "一", "question_type": "single_choice", "score": 16, "confidence": 0.95 },
+    { "id": "n3", "kind": "question", "parent": "n2", "continues": null, "refs": ["p0001-r0003-s0001", "p0001-r0003-s0002", "p0001-r0003-s0003", "p0001-r0003-s0004", "p0001-r0003-s0005"], "number": "1", "question_type": "single_choice", "score": 4, "confidence": 0.93 },
+    { "id": "n4", "kind": "figure", "parent": "n3", "continues": null, "refs": ["p0001-r0004"], "number": null, "question_type": null, "score": null, "confidence": 0.9 },
+    { "id": "n5", "kind": "choice", "parent": "n3", "continues": null, "refs": ["p0001-r0005-s0001", "p0001-r0005-s0002"], "number": "A", "question_type": null, "score": null, "confidence": 0.96 },
+    { "id": "n6", "kind": "choice", "parent": "n3", "continues": null, "refs": ["p0001-r0005-s0003", "p0001-r0005-s0004"], "number": "B", "question_type": null, "score": null, "confidence": 0.95 },
+    { "id": "n7", "kind": "choice", "parent": "n3", "continues": null, "refs": ["p0001-r0005-s0005", "p0001-r0005-s0006"], "number": "C", "question_type": null, "score": null, "confidence": 0.95 },
+    { "id": "n8", "kind": "choice", "parent": "n3", "continues": null, "refs": ["p0001-r0005-s0007", "p0001-r0005-s0008"], "number": "D", "question_type": null, "score": null, "confidence": 0.94 }
+  ],
+  "filtered": [
+    { "ref": "p0001-r0006", "reason": "page_number" }
+  ],
+  "corrections": [
+    { "target": "p0001-r0003-s0003", "field": "text", "corrected": "的物体静止在倾角为", "reason": "“物休”应为“物体”，图像中字形为“体”", "evidence": "image", "needs_review": false }
+  ],
+  "uncertain": [],
+  "open_at_end": []
+}

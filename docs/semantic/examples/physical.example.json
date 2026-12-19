@@ -1,0 +1,96 @@
+{
+  "schema": "pdf2tex.physical",
+  "schema_version": "1.0",
+  "document_id": "1111111111111111111111111111111111111111111111111111111111111111",
+  "created_at": "2026-12-16T14:00:00+08:00",
+  "source": {
+    "filename": "示例.pdf",
+    "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "bytes": 482113,
+    "page_count": 1
+  },
+  "parsers": [
+    { "name": "pdfium", "version": "5.10" },
+    { "name": "rapidocr", "version": "1.4.4", "model": "PP-OCRv4" }
+  ],
+  "pages": [
+    {
+      "page_id": "p0001",
+      "index": 1,
+      "width_pt": 595.28,
+      "height_pt": 841.89,
+      "rotation": 0,
+      "kind": "scanned",
+      "native_text_chars": 0,
+      "image_coverage": 1.0,
+      "render": { "asset_id": "a0001", "dpi": 300, "width_px": 2480, "height_px": 3508 },
+      "columns_hint": 1,
+      "regions": [
+        {
+          "region_id": "p0001-r0001", "page_id": "p0001", "type": "title",
+          "bbox": [0.32, 0.05, 0.68, 0.08], "reading_order": 0, "parser": "rapidocr", "confidence": 0.98,
+          "lines": [{
+            "line_id": "p0001-r0001-l001", "bbox": [0.32, 0.05, 0.68, 0.08],
+            "spans": [{ "span_id": "p0001-r0001-s0001", "kind": "text", "content": "高一物理期中测试", "confidence": 0.98, "source": "ocr" }]
+          }]
+        },
+        {
+          "region_id": "p0001-r0002", "page_id": "p0001", "type": "text",
+          "bbox": [0.08, 0.11, 0.55, 0.13], "reading_order": 1, "parser": "rapidocr", "confidence": 0.97,
+          "lines": [{
+            "line_id": "p0001-r0002-l001", "bbox": [0.08, 0.11, 0.55, 0.13],
+            "spans": [{ "span_id": "p0001-r0002-s0001", "kind": "text", "content": "一、选择题（每小题 4 分，共 16 分）", "confidence": 0.97, "source": "ocr" }]
+          }]
+        },
+        {
+          "region_id": "p0001-r0003", "page_id": "p0001", "type": "text",
+          "bbox": [0.08, 0.15, 0.62, 0.19], "reading_order": 2, "parser": "rapidocr", "confidence": 0.93,
+          "lines": [{
+            "line_id": "p0001-r0003-l001", "bbox": [0.08, 0.15, 0.62, 0.19],
+            "spans": [
+              { "span_id": "p0001-r0003-s0001", "kind": "text", "content": "1. 如图所示，质量为", "confidence": 0.97, "source": "ocr" },
+              { "span_id": "p0001-r0003-s0002", "kind": "inline_math", "content": "m", "confidence": 0.95, "source": "formula_ocr" },
+              { "span_id": "p0001-r0003-s0003", "kind": "text", "content": "的物休静止在倾角为", "confidence": 0.81, "source": "ocr" },
+              { "span_id": "p0001-r0003-s0004", "kind": "inline_math", "content": "\\theta", "confidence": 0.92, "source": "formula_ocr" },
+              { "span_id": "p0001-r0003-s0005", "kind": "text", "content": "的斜面上，则斜面对物体的支持力大小为（　　）", "confidence": 0.96, "source": "ocr" }
+            ]
+          }]
+        },
+        {
+          "region_id": "p0001-r0004", "page_id": "p0001", "type": "figure",
+          "bbox": [0.66, 0.14, 0.92, 0.26], "reading_order": 3, "parser": "rapidocr", "confidence": null,
+          "asset_id": "a0002"
+        },
+        {
+          "region_id": "p0001-r0005", "page_id": "p0001", "type": "text",
+          "bbox": [0.10, 0.21, 0.62, 0.23], "reading_order": 4, "parser": "rapidocr", "confidence": 0.94,
+          "lines": [{
+            "line_id": "p0001-r0005-l001", "bbox": [0.10, 0.21, 0.62, 0.23],
+            "spans": [
+              { "span_id": "p0001-r0005-s0001", "kind": "text", "content": "A. ", "confidence": 0.99, "source": "ocr" },
+              { "span_id": "p0001-r0005-s0002", "kind": "inline_math", "content": "mg", "confidence": 0.96, "source": "formula_ocr" },
+              { "span_id": "p0001-r0005-s0003", "kind": "text", "content": "B. ", "confidence": 0.99, "source": "ocr" },
+              { "span_id": "p0001-r0005-s0004", "kind": "inline_math", "content": "mg\\cos\\theta", "confidence": 0.93, "source": "formula_ocr" },
+              { "span_id": "p0001-r0005-s0005", "kind": "text", "content": "C. ", "confidence": 0.99, "source": "ocr" },
+              { "span_id": "p0001-r0005-s0006", "kind": "inline_math", "content": "mg\\sin\\theta", "confidence": 0.93, "source": "formula_ocr" },
+              { "span_id": "p0001-r0005-s0007", "kind": "text", "content": "D. ", "confidence": 0.99, "source": "ocr" },
+              { "span_id": "p0001-r0005-s0008", "kind": "inline_math", "content": "mg\\tan\\theta", "confidence": 0.91, "source": "formula_ocr" }
+            ]
+          }]
+        },
+        {
+          "region_id": "p0001-r0006", "page_id": "p0001", "type": "page_number",
+          "bbox": [0.48, 0.95, 0.52, 0.97], "reading_order": 5, "parser": "rapidocr", "confidence": 0.99,
+          "lines": [{
+            "line_id": "p0001-r0006-l001", "bbox": [0.48, 0.95, 0.52, 0.97],
+            "spans": [{ "span_id": "p0001-r0006-s0001", "kind": "text", "content": "1", "confidence": 0.99, "source": "ocr" }]
+          }]
+        }
+      ]
+    }
+  ],
+  "assets": [
+    { "asset_id": "a0001", "kind": "page_render", "path": "pages/p0001.png", "media_type": "image/png", "page_id": "p0001", "dpi": 300, "width_px": 2480, "height_px": 3508, "sha256": "2222222222222222222222222222222222222222222222222222222222222222" },
+    { "asset_id": "a0002", "kind": "figure_raster", "path": "crops/p0001-r0004.png", "media_type": "image/png", "page_id": "p0001", "bbox": [0.66, 0.14, 0.92, 0.26], "dpi": 300, "sha256": "3333333333333333333333333333333333333333333333333333333333333333" }
+  ]
+}
