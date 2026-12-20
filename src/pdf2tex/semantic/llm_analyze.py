@@ -34,7 +34,7 @@ OCR 行（编号 + [x0,y0,x1,y1] + 文本，仅供参考，可能有错字、漏
       "bbox": [x0, y0, x1, y1],
       "text": "文字内容，行内公式写成 $...$",
       "latex": "仅 formula 块需要：不带定界符的 LaTeX 公式",
-      "meta": {"number": 1, "label": "A", "caption": "图注", "rows": [["表头1","表头2"],["a","b"]]},
+      "meta": {"number": 1, "label": "A", "caption": "仅填原图印有的图注，无则留空", "rows": [["表头1","表头2"],["a","b"]]},
       "confidence": 0.0 到 1.0
     }
   ]
@@ -43,12 +43,12 @@ OCR 行（编号 + [x0,y0,x1,y1] + 文本，仅供参考，可能有错字、漏
 规则：
 1. 页面最上方的试卷标题、专题名、大标题作为 title 块，不要放进 header_meta；header_meta 只放班级、姓名、学号、分值、页眉辅助文字。
 2. blocks 按阅读顺序排列（双栏先左栏后右栏）；每个块给出页面坐标 bbox。
-3. 合并被断行的句子成完整段落；修正明显 OCR 错字，但不要编造或省略内容。
+3. 合并被断行的句子成完整段落；修正明显 OCR 错字，但不要编造或省略内容；中文正文统一使用中文全角标点（，。；：），不要把顿号或逗号放进 $...$ 数学模式内。
 4. 大题标题（如“一、选择题”）用 section；考生须知、注意事项用 note。
-5. 题号、题干、选项要拆分：question 的 meta.number 为题号，text 不要重复题号；option 的 meta.label 为 A/B/C/D，meta.question 为所属题号，text 不要重复选项标号。
+5. 题号、题干、选项要拆分：question 的 meta.number 为题号，text 不要重复题号；option 的 meta.label 为 A/B/C/D 等选项字母，meta.question 为所属题号，text 不要重复选项标号。
 6. 行内数学公式写成 $...$（如 $F_{N1}$）；独立公式用 type=formula，latex 字段写 LaTeX（如 \\frac{1}{2}），text 可留空。
 7. 表格用 type=table，meta.rows 为二维数组（第一行为表头），单元格可含 $...$。
-8. 图形、示意图、坐标系、实验装置等用 type=figure，bbox 框出图形区域，meta.caption 写图注（没有则留空）。
+8. 图形、示意图、坐标系、实验装置等用 type=figure，紧跟所属题干后输出，bbox 框出图形区域；meta.caption 仅在原图下方确实印有图注（如“甲”“乙”“图1”）时填写，没有印图注时必须留空字符串 ""，严禁自行编造“示意图”“题1图”“题7配图”等描述。
 9. 页眉、页脚、页码、水印放入 header_meta / footer，不要放进 blocks。
 10. 不确定的地方降低 confidence，不要省略内容。
 """
@@ -64,11 +64,16 @@ TYPE_ALIASES = {
     "image": "figure", "diagram": "figure",
 }
 OPTION_PREFIX_RE = re.compile(
-    r"^\s*(?:[\[\(（【［]\s*([A-DＡ-Ｄ])\s*[\]\)）】］]|([A-DＡ-Ｄ])\s*[.．、,，:：])\s*"
+    r"^\s*(?:[\[\(（【［]\s*([A-FＡ-Ｆ])\s*[\]\)）】］]|([A-FＡ-Ｆ])\s*[.．、,，:：])\s*"
 )
 QUESTION_PREFIX_RE = re.compile(r"^\s*(\d{1,2})\s*[.．、,，:：]\s*")
 HEADER_HINT_RE = re.compile(r"班级|姓名|学号|分值|座位号|考号|作业ID|\[\d\]|^[\d\s\-]+$")
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+FIGURE_REF_RE = re.compile(r"如图|图[甲乙丙丁\d]|下图|上图|右图|左图")
+HALLUCINATED_CAPTION_RE = re.compile(
+    r"^(?:第?\s*\d+\s*题|题\s*\d+)\s*(?:配图|插图|示意图|图)(?:\s*[\(（][^\)）]*[\)）])?$"
+)
+GENERIC_CAPTION_SUFFIX_RE = re.compile(r"(?:示意图|受力图|装置图|模型图|配图|插图)$")
 
 
 def _clamp(value: float, low: float, high: float) -> float:
@@ -77,7 +82,20 @@ def _clamp(value: float, low: float, high: float) -> float:
 
 def _normalize_label(label) -> str:
     label = unicodedata.normalize("NFKC", str(label or "")).strip().upper()
-    return label if label in "ABCD" else ""
+    return label if label in "ABCDEF" else ""
+
+
+def _sanitize_caption(caption: str, lines: list[Line]) -> str:
+    """Drop fabricated captions (e.g. '题7配图', '老虎车示意图') absent from the page."""
+    cleaned = clean_text(caption)
+    if not cleaned:
+        return ""
+    if HALLUCINATED_CAPTION_RE.match(cleaned) or GENERIC_CAPTION_SUFFIX_RE.search(cleaned):
+        joined = "".join(re.sub(r"\s+", "", line.text) for line in lines)
+        compact = re.sub(r"\s+", "", cleaned)
+        if compact not in joined:
+            return ""
+    return cleaned
 
 
 def _safe_bbox(value, width: float, height: float):
@@ -220,12 +238,13 @@ def detect_figure_regions(image, lines: list[Line], width: float, height: float)
     array = np.asarray(image)
     gray = 0.299 * array[:, :, 0] + 0.587 * array[:, :, 1] + 0.114 * array[:, :, 2]
     saturation = array.max(axis=2).astype(np.int16) - array.min(axis=2).astype(np.int16)
-    mask = ((gray < 175) & (saturation < 35)).astype(np.uint8) * 255
+    # Capture both monochrome ink and colored diagrams/arrows while ignoring light paper noise.
+    mask = ((gray < 180) | ((gray < 230) & (saturation > 35))).astype(np.uint8) * 255
     sx, sy = image.width / width, image.height / height
     for line in lines:
         line_height = (line.bbox[3] - line.bbox[1]) * sy
-        pad_x = max(4, int(0.25 * line_height))
-        pad_y = max(4, int(0.35 * line_height))
+        pad_x = max(2, int(0.15 * line_height))
+        pad_y = max(2, int(0.20 * line_height))
         x0 = max(0, int(line.bbox[0] * sx) - pad_x)
         x1 = min(image.width, int(line.bbox[2] * sx) + pad_x)
         y0 = max(0, int(line.bbox[1] * sy) - pad_y)
@@ -247,7 +266,7 @@ def detect_figure_regions(image, lines: list[Line], width: float, height: float)
     for index in range(1, count):
         x, y, box_w, box_h, _ = stats[index]
         ink = int((mask[y:y + box_h, x:x + box_w] > 0).sum())
-        if ink < 80:
+        if ink < 60:
             continue
         width_pt, height_pt = box_w / sx, box_h / sy
         if height_pt > 0.35 * height or width_pt > 0.8 * width:
@@ -263,7 +282,7 @@ def detect_figure_regions(image, lines: list[Line], width: float, height: float)
     regions = []
     for x0, y0, x1, y1, ink in _merge_regions(pieces):
         box_w, box_h = x1 - x0, y1 - y0
-        if box_w < 22 or box_h < 22:
+        if box_w < 18 or box_h < 18:
             continue
         if box_h > 0.5 * height or box_w > 0.95 * width:
             continue
@@ -272,7 +291,7 @@ def detect_figure_regions(image, lines: list[Line], width: float, height: float)
         ratio = box_w / box_h
         if ratio < 0.12 or ratio > 8:
             continue
-        if ink < 400 * 255:
+        if ink < 250 * 255:
             continue
         regions.append((round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)))
     regions.sort(key=lambda item: (item[1], item[0]))
@@ -286,36 +305,53 @@ def _column_of(bbox, width: float, columns: int) -> int:
     return 0 if center < width / 2 else 1
 
 
+def _box_distance(a, b) -> float:
+    dx = max(b[0] - a[2], a[0] - b[2], 0.0)
+    dy = max(b[1] - a[3], a[1] - b[3], 0.0)
+    return math.hypot(dx, dy)
+
+
 def _match_figure_regions(anchor, llm_bbox, regions: list[tuple], used: set[int],
                           width: float, columns: int) -> list[int]:
     if not regions:
         return []
-    anchor_col = _column_of(anchor, width, columns)
-    anchor_y0, anchor_y1 = anchor[1], anchor[3]
+    ref_box = llm_bbox or anchor
+    ref_col = _column_of(ref_box, width, columns)
     scored = []
     for index, region in enumerate(regions):
         if index in used:
             continue
-        if _column_of(region, width, columns) != anchor_col:
+        if _column_of(region, width, columns) != ref_col:
             continue
-        overlap = max(0.0, min(region[3], anchor_y1) - max(region[1], anchor_y0))
-        if overlap > 0:
-            distance = 0.0
-        elif region[3] < anchor_y0:
-            distance = anchor_y0 - region[3]
+        if llm_bbox is not None:
+            dist = _box_distance(region, llm_bbox)
+            inter_w = max(0.0, min(region[2], llm_bbox[2]) - max(region[0], llm_bbox[0]))
+            inter_h = max(0.0, min(region[3], llm_bbox[3]) - max(region[1], llm_bbox[1]))
+            overlap = inter_w * inter_h
+            scored.append((dist, -overlap, region[1], index))
         else:
-            distance = region[1] - anchor_y1
-        scored.append((distance, -overlap, region[1], index))
+            anchor_y0, anchor_y1 = anchor[1], anchor[3]
+            overlap = max(0.0, min(region[3], anchor_y1) - max(region[1], anchor_y0))
+            if overlap > 0:
+                distance = 0.0
+            elif region[3] < anchor_y0:
+                distance = anchor_y0 - region[3]
+            else:
+                distance = region[1] - anchor_y1
+            scored.append((distance, -overlap, region[1], index))
     if not scored:
         return []
     scored.sort()
     best_distance, _, _, best_index = scored[0]
-    if best_distance > 70:
+    max_dist = 90.0 if llm_bbox is not None else 120.0
+    if best_distance > max_dist:
+        if llm_bbox is not None and anchor is not None and anchor != llm_bbox:
+            return _match_figure_regions(anchor, None, regions, used, width, columns)
         return []
     selected = [best_index]
     best = regions[best_index]
     for distance, _, _, index in scored[1:]:
-        if distance > 60:
+        if distance > 75:
             break
         region = regions[index]
         vertical_overlap = min(region[3], best[3]) - max(region[1], best[1])
@@ -525,6 +561,7 @@ def analyze_page_with_llm(page, page_number: int, lines: list[Line], width: floa
             caption = clean_text(str(meta.get("caption") or ""))
             if not caption and text and len(text) <= 40:
                 caption = text
+            caption = _sanitize_caption(caption, lines)
             meta["caption"] = caption
             text = caption
             anchor = last_anchor or bbox or (0.0, 0.0, width, height)
@@ -532,7 +569,7 @@ def analyze_page_with_llm(page, page_number: int, lines: list[Line], width: floa
             if selected:
                 bbox = _union(figure_regions[index] for index in selected)
                 used_regions.update(selected)
-            elif not figure_regions and bbox is not None:
+            elif bbox is not None:
                 pass
             else:
                 continue
@@ -558,6 +595,40 @@ def analyze_page_with_llm(page, page_number: int, lines: list[Line], width: floa
         result.blocks.append(Block(kind, bbox, text, matched, round(confidence, 3), meta, style))
         if kind in ("question", "paragraph", "note", "section"):
             last_anchor = bbox
+
+    # Recover figures for questions that explicitly reference a diagram ('如图') when LLM omitted them.
+    if assets_dir is not None and figure_regions and len(used_regions) < len(figure_regions):
+        recovered_blocks: list[Block] = []
+        for idx, block in enumerate(result.blocks):
+            recovered_blocks.append(block)
+            if block.type != "question" or not FIGURE_REF_RE.search(block.text):
+                continue
+            has_figure = False
+            for nxt in result.blocks[idx + 1:]:
+                if nxt.type in ("question", "section", "title"):
+                    break
+                if nxt.type == "figure":
+                    has_figure = True
+                    break
+            if has_figure:
+                continue
+            selected = _match_figure_regions(block.bbox, None, figure_regions, used_regions, width, columns)
+            if not selected:
+                continue
+            fig_bbox = _union(figure_regions[i] for i in selected)
+            figure_count += 1
+            filename = f"fig-p{page_number}-{figure_count}.png"
+            if _crop_figure(full_image, fig_bbox, width, height, Path(assets_dir) / filename):
+                used_regions.update(selected)
+                recovered_blocks.append(Block(
+                    "figure", fig_bbox, "", _lines_for_bbox(lines, fig_bbox), 0.75,
+                    {
+                        "source": "llm", "image": f"assets/{filename}", "caption": "",
+                        "recovered": True, "low_confidence": True,
+                    },
+                    {"line_height": 12.0},
+                ))
+        result.blocks = recovered_blocks
 
     _promote_header_title(result, lines, width, height)
     if not result.blocks:

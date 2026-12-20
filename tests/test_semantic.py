@@ -192,6 +192,39 @@ class SemanticTests(unittest.TestCase):
         self.assertFalse(client.vision_supported)
         self.assertEqual(seen_payloads[-1]["messages"][0]["content"], "ocr text")
 
+    def test_tex_rich_cleans_cjk_punctuation_and_math(self):
+        from pdf2tex.semantic.latex import tex_rich
+
+        self.assertEqual(tex_rich("如图,小球在 $A 、 B$ 之间,速度 $10 \\mathrm{~m} / \\mathrm{s}^{2}$。"),
+                         r"如图，小球在 $A$、$B$ 之间，速度 $10 \,\mathrm{m}/\mathrm{s}^{2}$。")
+        # Pure ASCII numbers/ratios remain untouched.
+        self.assertEqual(tex_rich("value: 1,000"), "value: 1,000")
+
+    def test_choices_environment_groups_consecutive_options(self):
+        document = Document(
+            source="demo.pdf",
+            pages=[Page(1, 595, 842, 1, [
+                Block("question", (0, 30, 300, 50), "下列说法正确的是", meta={"number": 1}),
+                Block("option", (0, 60, 80, 74), "1 N", meta={"label": "A"}),
+                Block("option", (90, 60, 170, 74), "3 N", meta={"label": "B"}),
+                Block("option", (180, 60, 260, 74), "5 N", meta={"label": "C"}),
+                Block("option", (270, 60, 350, 74), "10 N", meta={"label": "D"}),
+            ])],
+        )
+        tex = generate_latex(document)
+        self.assertIn(r"\begin{choices}", tex)
+        self.assertIn(r"\option{A}{1 N}", tex)
+        self.assertIn(r"\end{choices}", tex)
+
+    def test_sanitize_caption_drops_fabricated_and_keeps_printed(self):
+        from pdf2tex.semantic.llm_analyze import _sanitize_caption
+
+        lines = [Line("图甲所示为烤肠机", (0, 0, 100, 14), 0.99, "ocr"), Line("甲", (10, 50, 20, 64), 0.99, "ocr")]
+        self.assertEqual(_sanitize_caption("老虎车示意图", lines), "")
+        self.assertEqual(_sanitize_caption("题7配图", lines), "")
+        self.assertEqual(_sanitize_caption("题9配图(甲、乙)", lines), "")
+        self.assertEqual(_sanitize_caption("甲", lines), "甲")
+
 
 if __name__ == "__main__":
     unittest.main()

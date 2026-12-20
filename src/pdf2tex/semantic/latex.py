@@ -9,17 +9,59 @@ from .ir import Block, Document
 
 FOOTER_PATTERN = re.compile(r"第\s*\d+\s*页\s*共\s*(\d+)\s*页")
 INLINE_MATH_RE = re.compile(r"(?<!\\)(\$[^$\n]+?\$)")
+CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
+MATH_CJK_PUNCT_RE = re.compile(r"\s*([、，；：。])\s*")
+
+
+def _clean_math_span(math_span: str) -> str:
+    """Clean inline $...$ math: lift stray CJK punctuation out and tidy units."""
+    inner = math_span[1:-1]
+    # Tidy common unit spacing artifacts like '\\mathrm{~N}' or '\\mathrm{m} / \\mathrm{s}^{2}'.
+    inner = re.sub(r"(\\(?:mathrm|text))\{\s*~\s*", r"\\,\1{", inner)
+    inner = re.sub(r"\s*/\s*", "/", inner)
+    if not MATH_CJK_PUNCT_RE.search(inner):
+        return f"${inner.strip()}$"
+    # Split '$A 、 B$' into '$A$、$B$' so CJK punctuation stays in text mode.
+    pieces = MATH_CJK_PUNCT_RE.split(inner)
+    out: list[str] = []
+    for idx, piece in enumerate(pieces):
+        if idx % 2 == 1:
+            out.append(piece)
+        else:
+            trimmed = piece.strip()
+            if trimmed:
+                out.append(f"${trimmed}$")
+    return "".join(out)
+
+
+def _normalize_cjk_punctuation(prose: str, is_cjk_context: bool) -> str:
+    """Normalize half-width commas/semicolons/colons in Chinese prose without altering numbers."""
+    if not is_cjk_context or not prose:
+        return prose
+    # Convert commas/semicolons adjacent to CJK or at segment boundaries next to inline math,
+    # while keeping numeric thousands separators (1,000) or pure ASCII tuples untouched.
+    text = re.sub(r"(?<=[\u4e00-\u9fff）)】」”’])\s*,\s*", "，", prose)
+    text = re.sub(r"\s*,\s*(?=[\u4e00-\u9fff（(【「“‘])", "，", text)
+    text = re.sub(r"^\s*,\s*$", "，", text)
+    text = re.sub(r"(?<=[\u4e00-\u9fff）)】」”’])\s*;\s*", "；", text)
+    text = re.sub(r"\s*;\s*(?=[\u4e00-\u9fff（(【「“‘])", "；", text)
+    text = re.sub(r"^\s*;\s*$", "；", text)
+    text = re.sub(r"(?<=[\u4e00-\u9fff）)])\s*:\s*(?![/\\])", "：", text)
+    return text
 
 
 def tex_rich(text: str) -> str:
-    """Escape plain text while keeping inline $...$ math intact."""
-    parts = INLINE_MATH_RE.split(text or "")
+    """Escape plain text while keeping inline $...$ math intact and cleaning punctuation."""
+    raw = text or ""
+    is_cjk_context = bool(CJK_CHAR_RE.search(raw))
+    parts = INLINE_MATH_RE.split(raw)
     rendered = []
     for index, part in enumerate(parts):
         if index % 2 == 1:
-            rendered.append(part)
+            rendered.append(_clean_math_span(part))
         else:
-            rendered.append(tex_text(part))
+            cleaned = _normalize_cjk_punctuation(part, is_cjk_context)
+            rendered.append(tex_text(cleaned))
     return "".join(rendered)
 
 
@@ -223,6 +265,35 @@ def generate_latex(document: Document, *, figure_scale: float = 1.0,
         r"\newcommand{\question}[2]{\par\noindent\hangindent=2em\hangafter=1\textbf{#1.}\enspace #2\par}",
         r"\newcommand{\option}[2]{\par\noindent\hspace*{2em}\hangindent=3.4em\hangafter=1\textbf{#1.}\enspace #2\par}",
         r"\newcommand{\plainblock}[1]{\par\noindent #1\par}",
+        r"\makeatletter",
+        r"\newcount\choice@cnt\newcount\choice@i\newcount\choice@cols\newcount\choice@col",
+        r"\newdimen\choice@maxw\newdimen\choice@avail\newdimen\choice@colw",
+        r"\let\choice@single\option",
+        r"\newenvironment{choices}{\choice@cnt=0\choice@maxw=0pt\def\option##1##2{\advance\choice@cnt by 1\expandafter\def\csname choice@lbl@\the\choice@cnt\endcsname{##1}\expandafter\def\csname choice@txt@\the\choice@cnt\endcsname{##2}}}{%",
+        r"  \ifnum\choice@cnt>0",
+        r"    \choice@i=0\loop\ifnum\choice@i<\choice@cnt\advance\choice@i by 1",
+        r"      \setbox\z@=\hbox{\textbf{\csname choice@lbl@\the\choice@i\endcsname.}\enspace\csname choice@txt@\the\choice@i\endcsname}%",
+        r"      \ifdim\wd\z@>\choice@maxw\choice@maxw=\wd\z@\fi",
+        r"    \repeat",
+        r"    \choice@avail=\linewidth\advance\choice@avail by -2em",
+        r"    \choice@cols=1",
+        r"    \ifnum\choice@cnt>3\ifdim\dimexpr\choice@maxw+0.8em\relax<\dimexpr\choice@avail/4\relax\choice@cols=4\fi\fi",
+        r"    \ifnum\choice@cols=1\ifnum\choice@cnt>1\ifdim\dimexpr\choice@maxw+1em\relax<\dimexpr\choice@avail/2\relax\choice@cols=2\fi\fi\fi",
+        r"    \ifnum\choice@cols=1",
+        r"      \choice@i=0\loop\ifnum\choice@i<\choice@cnt\advance\choice@i by 1",
+        r"        \choice@single{\csname choice@lbl@\the\choice@i\endcsname}{\csname choice@txt@\the\choice@i\endcsname}%",
+        r"      \repeat",
+        r"    \else",
+        r"      \choice@colw=\choice@avail\divide\choice@colw by \choice@cols",
+        r"      \choice@i=0\choice@col=0\loop\ifnum\choice@i<\choice@cnt\advance\choice@i by 1",
+        r"        \ifnum\choice@col=0\par\noindent\hspace*{2em}\fi",
+        r"        \makebox[\choice@colw][l]{\textbf{\csname choice@lbl@\the\choice@i\endcsname.}\enspace\csname choice@txt@\the\choice@i\endcsname}%",
+        r"        \advance\choice@col by 1\ifnum\choice@col=\choice@cols\choice@col=0\fi",
+        r"      \repeat\par",
+        r"    \fi",
+        r"  \fi",
+        r"}",
+        r"\makeatother",
         r"\begin{document}",
     ]
     header = [line for line in header if line]
@@ -230,6 +301,27 @@ def generate_latex(document: Document, *, figure_scale: float = 1.0,
         header.append(f"\\setcounter{{page}}{{{start_page}}}")
     if compact:
         header.append(r"\small")
+
+    def _render_sequence(blocks: list[Block], context: dict) -> list[str]:
+        rendered: list[str] = []
+        index = 0
+        while index < len(blocks):
+            if blocks[index].type == "option":
+                end = index + 1
+                while end < len(blocks) and blocks[end].type == "option":
+                    end += 1
+                if end - index >= 2:
+                    rendered.append(r"\begin{choices}")
+                    for opt in blocks[index:end]:
+                        rendered.append(_render_block(opt, context))
+                    rendered.append(r"\end{choices}")
+                else:
+                    rendered.append(_render_block(blocks[index], context))
+                index = end
+            else:
+                rendered.append(_render_block(blocks[index], context))
+                index += 1
+        return rendered
 
     body: list[str] = []
     content_width = metrics["page_width"] - metrics["left"] - metrics["right"]
@@ -251,8 +343,8 @@ def generate_latex(document: Document, *, figure_scale: float = 1.0,
             body.append(_render_block(block, context))
         if page.columns == 2:
             body.append("\\begin{multicols}{2}")
-            body.extend(_render_block(block, context) for block in others)
+            body.extend(_render_sequence(others, context))
             body.append("\\end{multicols}")
         else:
-            body.extend(_render_block(block, context) for block in others)
+            body.extend(_render_sequence(others, context))
     return "\n".join(header + body + [r"\end{document}", ""])
